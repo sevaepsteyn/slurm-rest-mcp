@@ -1,0 +1,264 @@
+{
+  "nodes": [
+    {
+      "architecture": "x86_64",
+      "burstbuffer_network_address": "",
+      "boards": 1,
+      "boot_time": {
+        "set": true,
+        "infinite": false,
+        "number": 1795226083
+      },
+      "tls_cert_last_renewal": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "cert_flags": [],
+      "cluster_name": "",
+      "cores": 8,
+      "specialized_cores": 6,
+      "cpu_binding": 0,
+      "cpu_load": 26,
+      "free_mem": {
+        "set": true,
+        "infinite": false,
+        "number": 12455
+      },
+      "cpus": 16,
+      "effective_cpus": 4,
+      "specialized_cpus": "4-15",
+      "energy": {
+        "average_watts": 0,
+        "base_consumed_energy": 0,
+        "consumed_energy": 0,
+        "current_watts": {
+          "set": true,
+          "infinite": false,
+          "number": 0
+        },
+        "previous_consumed_energy": 0,
+        "last_collected": 0
+      },
+      "extra": "",
+      "features": [
+        "cpu"
+      ],
+      "active_features": [
+        "cpu"
+      ],
+      "gpu_spec": "",
+      "gres": "",
+      "gres_drained": "N\/A",
+      "gres_used": "",
+      "instance_id": "",
+      "instance_type": "",
+      "last_busy": {
+        "set": true,
+        "infinite": false,
+        "number": 1796764908
+      },
+      "mcs_label": "",
+      "specialized_memory": 25462,
+      "name": "cpu-0",
+      "next_state_after_reboot": [
+        "INVALID"
+      ],
+      "address": "10.244.2.9",
+      "hostname": "cpu-0",
+      "state": [
+        "IDLE",
+        "PLANNED",
+        "DYNAMIC_NORM"
+      ],
+      "operating_system": "Linux 6.12.0-264.17.1.el10_3.x86_64 #1 SMP PREEMPT_DYNAMIC Thu Nov 19 17:17:17 EST 2026",
+      "owner": "",
+      "partitions": [
+        "regular"
+      ],
+      "port": 6818,
+      "real_memory": 29558,
+      "res_cores_per_gpu": 0,
+      "comment": "{\"namespace\":\"slurm\",\"podName\":\"slurm-worker-cpu-0\",\"node\":\"slurm-lab-worker2\",\"nodeSetName\":\"slurm-worker-cpu\",\"nodeSetUID\":\"e4a2ae16-bd4e-4212-bd98-70936960fd68\"}",
+      "reason": "",
+      "reason_changed_at": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "reason_set_by_user": "",
+      "resume_after": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "reservation": "",
+      "suspend_time": {
+        "set": false,
+        "infinite": true,
+        "number": 0
+      },
+      "alloc_memory": 0,
+      "alloc_cpus": 0,
+      "alloc_idle_cpus": 16,
+      "tres_used": "",
+      "slurmd_start_time": {
+        "set": true,
+        "infinite": false,
+        "number": 1796695445
+      },
+      "sockets": 1,
+      "threads": 2,
+      "temporary_disk": 0,
+      "weight": 1,
+      "topology": "",
+      "tres": "cpu=4,mem=29558M,billing=4",
+      "version": "26.05.6"
+    },
+    {
+      "architecture": "x86_64",
+      "burstbuffer_network_address": "",
+      "boards": 1,
+      "boot_time": {
+        "set": true,
+        "infinite": false,
+        "number": 1795226083
+      },
+      "tls_cert_last_renewal": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "cert_flags": [],
+      "cluster_name": "",
+      "cores": 8,
+      "specialized_cores": 6,
+      "cpu_binding": 0,
+      "cpu_load": 26,
+      "free_mem": {
+        "set": true,
+        "infinite": false,
+        "number": 12455
+      },
+      "cpus": 16,
+      "effective_cpus": 4,
+      "specialized_cpus": "4-15",
+      "energy": {
+        "average_watts": 0,
+        "base_consumed_energy": 0,
+        "consumed_energy": 0,
+        "current_watts": {
+          "set": true,
+          "infinite": false,
+          "number": 0
+        },
+        "previous_consumed_energy": 0,
+        "last_collected": 0
+      },
+      "extra": "",
+      "features": [
+        "cpu"
+      ],
+      "active_features": [
+        "cpu"
+      ],
+      "gpu_spec": "",
+      "gres": "",
+      "gres_drained": "N\/A",
+      "gres_used": "",
+      "instance_id": "",
+      "instance_type": "",
+      "last_busy": {
+        "set": true,
+        "infinite": false,
+        "number": 1796695556
+      },
+      "mcs_label": "",
+      "specialized_memory": 25462,
+      "name": "cpu-1",
+      "next_state_after_reboot": [
+        "INVALID"
+      ],
+      "address": "10.244.1.12",
+      "hostname": "cpu-1",
+      "state": [
+        "MIXED",
+        "PLANNED",
+        "DYNAMIC_NORM"
+      ],
+      "operating_system": "Linux 6.12.0-264.17.1.el10_3.x86_64 #1 SMP PREEMPT_DYNAMIC Thu Nov 19 17:17:17 EST 2026",
+      "owner": "",
+      "partitions": [
+        "regular"
+      ],
+      "port": 6818,
+      "real_memory": 29558,
+      "res_cores_per_gpu": 0,
+      "comment": "{\"namespace\":\"slurm\",\"podName\":\"slurm-worker-cpu-1\",\"node\":\"slurm-lab-worker\",\"nodeSetName\":\"slurm-worker-cpu\",\"nodeSetUID\":\"e4a2ae16-bd4e-4212-bd98-70936960fd68\"}",
+      "reason": "",
+      "reason_changed_at": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "reason_set_by_user": "",
+      "resume_after": {
+        "set": true,
+        "infinite": false,
+        "number": 0
+      },
+      "reservation": "",
+      "suspend_time": {
+        "set": false,
+        "infinite": true,
+        "number": 0
+      },
+      "alloc_memory": 4096,
+      "alloc_cpus": 2,
+      "alloc_idle_cpus": 14,
+      "tres_used": "cpu=2,mem=4G",
+      "slurmd_start_time": {
+        "set": true,
+        "infinite": false,
+        "number": 1796695445
+      },
+      "sockets": 1,
+      "threads": 2,
+      "temporary_disk": 0,
+      "weight": 1,
+      "topology": "",
+      "tres": "cpu=4,mem=29558M,billing=4",
+      "version": "26.05.6"
+    }
+  ],
+  "last_update": {
+    "set": true,
+    "infinite": false,
+    "number": 1796764921
+  },
+  "meta": {
+    "plugin": {
+      "type": "openapi\/slurmctld",
+      "name": "Slurm OpenAPI slurmctld",
+      "data_parser": "data_parser\/v0.0.45",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "127.0.0.1:6820(fd:14)",
+      "user": "root",
+      "group": "root"
+    },
+    "command": [],
+    "slurm": {
+      "version": {
+        "major": "26",
+        "micro": "6",
+        "minor": "05"
+      },
+      "release": "26.05.6",
+      "cluster": "slurm-lab"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

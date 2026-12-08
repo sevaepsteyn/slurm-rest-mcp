@@ -1,0 +1,47 @@
+{
+  "jobs": [
+    {
+      "job_id": "27",
+      "state": [
+        "COMPLETED"
+      ]
+    },
+    {
+      "job_id": "28",
+      "state": [
+        "RUNNING"
+      ]
+    },
+    {
+      "job_id": "29",
+      "state": [
+        "PENDING"
+      ]
+    }
+  ],
+  "meta": {
+    "plugin": {
+      "type": "openapi\/slurmctld",
+      "name": "Slurm OpenAPI slurmctld",
+      "data_parser": "data_parser\/v0.0.45",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "127.0.0.1:6820(fd:18)",
+      "user": "root",
+      "group": "root"
+    },
+    "command": [],
+    "slurm": {
+      "version": {
+        "major": "26",
+        "micro": "6",
+        "minor": "05"
+      },
+      "release": "26.05.6",
+      "cluster": "slurm-lab"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

@@ -1,0 +1,339 @@
+{
+  "slurm_conf": {
+    "AccountingStorageTRES": [
+      "cpu",
+      "mem",
+      "energy",
+      "node",
+      "billing",
+      "fs\/disk",
+      "vmem",
+      "pages"
+    ],
+    "AccountingStorageBackupHost": "",
+    "AccountingStorageEnforce": [],
+    "AccountingStorageExternalHost": "",
+    "AccountingStorageHost": "slurm-accounting",
+    "AccountingStorageParameters": [],
+    "AccountingStoragePort": 6819,
+    "AccountingStorageType": "accounting_storage\/slurmdbd",
+    "AcctGatherEnergyType": [],
+    "AcctGatherProfileType": "",
+    "AcctGatherInterconnectType": "",
+    "AcctGatherFilesystemType": "",
+    "AcctGatherNodeFreq": 0,
+    "ConfFlags": [],
+    "AuthAltTypes": [
+      "auth\/jwt"
+    ],
+    "AuthInfo": "use_client_ids",
+    "AuthAltParameters": "jwt_key=\/etc\/slurm\/jwt.key",
+    "AuthType": "auth\/slurm",
+    "BatchStartTimeout": 10,
+    "BurstBufferType": "",
+    "BcastExclude": [
+      "\/lib",
+      "\/usr\/lib",
+      "\/lib64",
+      "\/usr\/lib64"
+    ],
+    "BcastParameters": [],
+    "CertgenParameters": [],
+    "CertgenType": "",
+    "CertmgrParameters": "",
+    "CertmgrType": "",
+    "CliFilterParameters": [],
+    "CliFilterPlugins": [],
+    "ClusterName": "slurm-lab",
+    "CommunicationParameters": [],
+    "CompleteWait": 0,
+    "CommunicationParametersFlags": [
+      "IPv4"
+    ],
+    "AccountingStoreFlags": [],
+    "SlurmdParametersFlags": [],
+    "controllers": [
+      {
+        "address": "slurm-controller-0.slurm-controller-internal.slurm",
+        "machine": "slurm-controller-0"
+      }
+    ],
+    "CpuFreqDef": "Unknown",
+    "CpuFreqGovernors": [],
+    "CredType": "cred\/slurm",
+    "DataParserParameters": "",
+    "DebugFlags": [],
+    "DefMemPerCPU": {
+      "set": false,
+      "infinite": false,
+      "number": 0
+    },
+    "DependencyParameters": [],
+    "EioTimeout": 60,
+    "EnforcePartLimits": [
+      "NO"
+    ],
+    "Epilog": [],
+    "EpilogMsgTime": 2000,
+    "EpilogSlurmctld": [],
+    "EpilogTimeout": {
+      "set": false,
+      "infinite": false,
+      "number": 0
+    },
+    "FederationParameters": [],
+    "FirstJobId": 1,
+    "FairShareDampeningFactor": 1,
+    "GetNameInfoCacheTimeout": 0,
+    "GresTypes": [],
+    "GroupUpdateTime": 600,
+    "GroupUpdateForce": true,
+    "GpuFreqDef": "",
+    "HashPlugin": "hash\/k12",
+    "HealthCheckInterval": 0,
+    "HealthCheckNodeState": [
+      "ANY"
+    ],
+    "HealthCheckProgram": "",
+    "HealthCheckTimeout": 0,
+    "HttpParserType": "",
+    "HostUnreachRetryCount": 0,
+    "InactiveLimit": 0,
+    "InteractiveStepOptions": "--interactive --preserve-env --pty $SHELL",
+    "JobAcctGatherFrequency": [
+      "30"
+    ],
+    "JobAcctGatherType": "jobacct_gather\/cgroup",
+    "JobAcctGatherParams": [],
+    "JobAcctOomKill": false,
+    "JobCompHost": "localhost",
+    "JobCompLoc": "",
+    "JobCompParams": "",
+    "JobCompPort": 0,
+    "JobCompType": "",
+    "JobCompUser": "root",
+    "JobDefaults": [],
+    "JobFileAppend": false,
+    "JobRequeue": true,
+    "JobSubmitPlugins": [],
+    "KeepaliveInterval": 0,
+    "KeepaliveProbes": 0,
+    "KeepaliveTime": 0,
+    "KillOnBadExit": false,
+    "KillWait": 30,
+    "LaunchParameters": [],
+    "Licenses": [],
+    "LicenseParameters": [],
+    "LogTimeFormat": "iso8601_ms",
+    "MailDomain": "",
+    "MailProg": "\/bin\/mail",
+    "MaxArraySize": 1001,
+    "MaxBatchRequeue": 5,
+    "MaxDBDMsgs": 24096,
+    "MaxJobCount": 10000,
+    "MaxJobId": 67043328,
+    "MaxMemPerCPU": {
+      "set": true,
+      "infinite": false,
+      "number": 0
+    },
+    "MaxNodeCount": 1024,
+    "MaxStepCount": 40000,
+    "MaxTasksPerNode": 512,
+    "MCSPlugin": "",
+    "MCSParameters": [],
+    "MetricsAuthUsers": [],
+    "MetricsParameters": [],
+    "MetricsType": "",
+    "MinJobAge": 300,
+    "MpiDefault": "",
+    "MpiParams": [],
+    "MessageTimeout": 10,
+    "NamespaceType": "",
+    "NodeFeaturesPlugins": [],
+    "OverTimeLimit": 0,
+    "PluginDir": "\/usr\/lib\/x86_64-linux-gnu\/slurm",
+    "PlugStackConfig": "",
+    "PreemptExemptTime": {
+      "set": true,
+      "infinite": false,
+      "number": 0
+    },
+    "PreemptMode": [
+      "DISABLED"
+    ],
+    "PreemptParameters": [],
+    "PreemptType": "",
+    "PrEpParameters": "",
+    "PrEpPlugins": [
+      "prep\/script"
+    ],
+    "PriorityDecayHalfLife": "7-00:00:00",
+    "PriorityCalcPeriod": "00:05:00",
+    "PriorityFavorSmall": false,
+    "PriorityFlags": [
+      "FAIR_TREE"
+    ],
+    "PriorityMaxAge": "7-00:00:00",
+    "PriorityParameters": "",
+    "PriorityUsageResetPeriod": "NONE",
+    "PriorityType": "priority\/multifactor",
+    "PriorityWeightAge": 0,
+    "PriorityWeightAssoc": 0,
+    "PriorityWeightFairshare": 0,
+    "PriorityWeightJobSize": 0,
+    "PriorityWeightPartition": 0,
+    "PriorityWeightQOS": 0,
+    "PriorityWeightTRES": "",
+    "PrivateData": [],
+    "ProctrackType": "proctrack\/cgroup",
+    "Prolog": [],
+    "PrologSlurmctld": [],
+    "PrologTimeout": {
+      "set": false,
+      "infinite": false,
+      "number": 0
+    },
+    "PropagatePrioProcess": "off",
+    "PrologFlags": [],
+    "PropagateResourceLimits": [
+      "ALL"
+    ],
+    "PropagateResourceLimitsExcept": [],
+    "RebootProgram": "",
+    "ReconfigFlags": [],
+    "RequeueExit": [],
+    "RequeueExitHold": [],
+    "ResumeFailProgram": "",
+    "ResumeProgram": "",
+    "ResumeRate": 300,
+    "ResumeTimeout": 60,
+    "ResvEpilog": "",
+    "ResvOverRun": 0,
+    "ResvProlog": "",
+    "ReturnToService": "none",
+    "SlurmSchedLogFile": "\/var\/log\/slurm\/slurmctld.log",
+    "SlurmSchedLogLevel": 0,
+    "SchedulerParameters": [],
+    "SchedulerTimeSlice": 30,
+    "SchedulerType": "sched\/backfill",
+    "ScronParameters": [],
+    "SelectType": "select\/cons_tres",
+    "SelectTypeParameters": [
+      "CR_CORE_MEMORY"
+    ],
+    "PrioritySiteFactorPlugin": "",
+    "PrioritySiteFactorParameters": "",
+    "SlurmUserId": 401,
+    "SlurmUser": "slurm",
+    "SlurmdUserId": 0,
+    "SlurmdUser": "root",
+    "SlurmctldAddr": "slurm-controller.slurm",
+    "SlurmctldDebug": "info",
+    "SlurmctldHttpAuthParams": [],
+    "SlurmctldLogFile": "\/var\/log\/slurm\/slurmctld.log",
+    "SlurmctldPidFile": "\/var\/run\/slurmctld.pid",
+    "SlurmctldPort": 6817,
+    "SlurmctldPortCount": 1,
+    "SlurmctldPrimaryOffProg": "",
+    "SlurmctldPrimaryOnProg": "",
+    "SlurmctldSyslogDebug": "",
+    "SlurmctldTimeout": 120,
+    "SlurmctldParameters": [
+      "enable_configless",
+      "reconfig_on_restart"
+    ],
+    "SlurmdDebug": "info",
+    "SlurmdHttpAuthParams": [],
+    "SlurmdLogFile": "\/var\/log\/slurm\/slurmd.log",
+    "SlurmdParameters": [],
+    "SlurmdPidFile": "\/var\/run\/slurmd.pid",
+    "SlurmdPort": 6818,
+    "SlurmdSpoolDir": "\/var\/spool\/slurmd",
+    "SlurmdSyslogDebug": "",
+    "SlurmdTimeout": 300,
+    "SrunEpilog": "",
+    "SrunPortRange": {
+      "minimum": 0,
+      "maximum": 0,
+      "set": false
+    },
+    "SrunProlog": "",
+    "StateSaveLocation": "\/var\/spool\/slurmctld\/slurm-lab",
+    "SuspendExcNodes": [],
+    "SuspendExcParts": [],
+    "SuspendExcStates": [],
+    "SuspendProgram": "",
+    "SuspendRate": 60,
+    "SuspendTime": {
+      "set": false,
+      "infinite": true,
+      "number": 0
+    },
+    "SuspendTimeout": 30,
+    "SwitchType": "",
+    "SwitchParameters": [],
+    "TaskEpilog": "",
+    "TaskPlugin": [
+      "task\/cgroup",
+      "task\/affinity"
+    ],
+    "TaskPluginParam": [],
+    "TaskProlog": "",
+    "TLSParameters": [],
+    "TLSType": "tls\/none",
+    "TCPTimeout": 2,
+    "TmpFS": "\/tmp",
+    "TopologyParam": [],
+    "TopologyPlugin": "topology\/flat",
+    "TreeWidth": 16,
+    "UnkillableStepProgram": "",
+    "UnkillableStepTimeout": 60,
+    "UrlParserType": "",
+    "VSizeFactor": 0,
+    "WaitTime": 0,
+    "X11Parameters": []
+  },
+  "slurm_conf_meta": {
+    "LastUpdate": 1796764955,
+    "BOOT_TIME": 1796695445,
+    "ClusterId": {
+      "set": true,
+      "infinite": false,
+      "number": 0
+    },
+    "HashValue": 4150332225,
+    "NEXT_JOB_ID": {
+      "set": true,
+      "infinite": false,
+      "number": 30
+    },
+    "SLURM_CONF": "\/etc\/slurm\/slurm.conf",
+    "SLURM_VERSION": "26.05.6"
+  },
+  "meta": {
+    "plugin": {
+      "type": "openapi\/slurmctld",
+      "name": "Slurm OpenAPI slurmctld",
+      "data_parser": "data_parser\/v0.0.45",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "127.0.0.1:6820(fd:9)",
+      "user": "root",
+      "group": "root"
+    },
+    "command": [],
+    "slurm": {
+      "version": {
+        "major": "26",
+        "micro": "6",
+        "minor": "05"
+      },
+      "release": "26.05.6",
+      "cluster": "slurm-lab"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

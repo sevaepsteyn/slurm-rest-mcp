@@ -1,0 +1,231 @@
+{
+  "statistics": {
+    "time_start": 1796684998,
+    "rollups": {
+      "hourly": {
+        "count": 23,
+        "last_run": 1796763600,
+        "duration": {
+          "last": 7444,
+          "max": 40249,
+          "time": 278831
+        }
+      },
+      "daily": {
+        "count": 0,
+        "last_run": 0,
+        "duration": {
+          "last": 0,
+          "max": 0,
+          "time": 0
+        }
+      },
+      "monthly": {
+        "count": 0,
+        "last_run": 0,
+        "duration": {
+          "last": 0,
+          "max": 0,
+          "time": 0
+        }
+      }
+    },
+    "RPCs": [
+      {
+        "rpc": "SLURM_PERSIST_INIT",
+        "count": 71,
+        "time": {
+          "average": 740,
+          "total": 52606
+        }
+      },
+      {
+        "rpc": "DBD_REGISTER_CTLD",
+        "count": 4,
+        "time": {
+          "average": 364485,
+          "total": 1457941
+        }
+      },
+      {
+        "rpc": "DBD_GET_TRES",
+        "count": 11,
+        "time": {
+          "average": 220,
+          "total": 2430
+        }
+      },
+      {
+        "rpc": "DBD_GET_QOS",
+        "count": 19,
+        "time": {
+          "average": 275,
+          "total": 5236
+        }
+      },
+      {
+        "rpc": "DBD_GET_USERS",
+        "count": 5,
+        "time": {
+          "average": 438,
+          "total": 2193
+        }
+      },
+      {
+        "rpc": "DBD_GET_ASSOCS",
+        "count": 8,
+        "time": {
+          "average": 885,
+          "total": 7086
+        }
+      },
+      {
+        "rpc": "DBD_GET_WCKEYS",
+        "count": 4,
+        "time": {
+          "average": 222,
+          "total": 889
+        }
+      },
+      {
+        "rpc": "DBD_GET_RES",
+        "count": 4,
+        "time": {
+          "average": 253,
+          "total": 1014
+        }
+      },
+      {
+        "rpc": "DBD_CLUSTER_TRES",
+        "count": 271,
+        "time": {
+          "average": 710,
+          "total": 192669
+        }
+      },
+      {
+        "rpc": "DBD_GET_FEDERATIONS",
+        "count": 4,
+        "time": {
+          "average": 326,
+          "total": 1306
+        }
+      },
+      {
+        "rpc": "DBD_JOB_START",
+        "count": 40,
+        "time": {
+          "average": 4566,
+          "total": 182663
+        }
+      },
+      {
+        "rpc": "DBD_STEP_START",
+        "count": 31,
+        "time": {
+          "average": 3437,
+          "total": 106553
+        }
+      },
+      {
+        "rpc": "DBD_STEP_COMPLETE",
+        "count": 30,
+        "time": {
+          "average": 3924,
+          "total": 117726
+        }
+      },
+      {
+        "rpc": "DBD_JOB_COMPLETE",
+        "count": 27,
+        "time": {
+          "average": 4903,
+          "total": 132399
+        }
+      },
+      {
+        "rpc": "DBD_FINI",
+        "count": 77,
+        "time": {
+          "average": 104,
+          "total": 8067
+        }
+      },
+      {
+        "rpc": "DBD_GET_CLUSTERS",
+        "count": 3,
+        "time": {
+          "average": 657,
+          "total": 1971
+        }
+      },
+      {
+        "rpc": "DBD_GET_JOBS_COND",
+        "count": 51,
+        "time": {
+          "average": 1158,
+          "total": 59067
+        }
+      },
+      {
+        "rpc": "DBD_SEND_MULT_MSG",
+        "count": 2,
+        "time": {
+          "average": 9450,
+          "total": 18901
+        }
+      },
+      {
+        "rpc": "DBD_NODE_STATE",
+        "count": 13,
+        "time": {
+          "average": 4940,
+          "total": 64223
+        }
+      }
+    ],
+    "users": [
+      {
+        "user": "slurm",
+        "count": 450,
+        "time": {
+          "average": 5080,
+          "total": 2286149
+        }
+      },
+      {
+        "user": "root",
+        "count": 225,
+        "time": {
+          "average": 572,
+          "total": 128791
+        }
+      }
+    ]
+  },
+  "meta": {
+    "plugin": {
+      "type": "openapi\/slurmdbd",
+      "name": "Slurm OpenAPI slurmdbd",
+      "data_parser": "data_parser\/v0.0.45",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "127.0.0.1:6820(fd:13)",
+      "user": "nobody",
+      "group": ""
+    },
+    "command": [],
+    "slurm": {
+      "version": {
+        "major": "26",
+        "micro": "6",
+        "minor": "05"
+      },
+      "release": "26.05.6",
+      "cluster": "slurm-lab"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

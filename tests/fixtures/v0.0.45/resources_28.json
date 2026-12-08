@@ -1,0 +1,42 @@
+{
+  "nodes": [
+    {
+      "node": "cpu-1",
+      "sockets_per_node": 1,
+      "cores_per_socket": 8,
+      "mem_alloc": 4096,
+      "core_bitmap": "0x01",
+      "channel": {
+        "set": false,
+        "infinite": false,
+        "number": 0
+      },
+      "gres": []
+    }
+  ],
+  "meta": {
+    "plugin": {
+      "type": "openapi\/slurmctld",
+      "name": "Slurm OpenAPI slurmctld",
+      "data_parser": "data_parser\/v0.0.45",
+      "accounting_storage": "accounting_storage\/slurmdbd"
+    },
+    "client": {
+      "source": "127.0.0.1:6820(fd:19)",
+      "user": "root",
+      "group": "root"
+    },
+    "command": [],
+    "slurm": {
+      "version": {
+        "major": "26",
+        "micro": "6",
+        "minor": "05"
+      },
+      "release": "26.05.6",
+      "cluster": "slurm-lab"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}
