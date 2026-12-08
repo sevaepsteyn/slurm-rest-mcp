@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import jwt as pyjwt
 from fastmcp.server.auth import AccessToken, TokenVerifier
 
-from .config import SCOPE_ADMIN, SCOPE_READ, Config
+from .config import SCOPE_ADMIN, SCOPE_READ, SCOPE_WRITE, Config
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,10 @@ class Caller:
     @property
     def is_admin(self) -> bool:
         return SCOPE_ADMIN in self.scopes
+
+    @property
+    def can_write(self) -> bool:
+        return SCOPE_WRITE in self.scopes
 
 
 # ---------------------------------------------------------------- inbound
@@ -83,14 +87,15 @@ def build_auth(cfg: Config):
         token_verifier=verifier,
         authorization_servers=[cfg.oidc_issuer],
         base_url=cfg.base_url or "http://localhost:8000",
-        scopes_supported=[SCOPE_READ, SCOPE_ADMIN],
+        scopes_supported=[SCOPE_READ, SCOPE_WRITE, SCOPE_ADMIN],
         resource_name="Slurm",
     )
 
 
 def caller_from_token(cfg: Config, token: AccessToken | None) -> Caller:
     if cfg.auth == "none" or token is None:
-        scopes = {SCOPE_READ} | ({SCOPE_ADMIN} if cfg.local_admin else set())
+        scopes = ({SCOPE_READ} | ({SCOPE_ADMIN} if cfg.local_admin else set())
+                  | ({SCOPE_WRITE} if cfg.enable_write else set()))
         return Caller(cfg.slurm_user, frozenset(scopes))
     claims = token.claims or {}
     user = claims.get("slurm_user") or claims.get(cfg.oidc_user_claim)
@@ -124,6 +129,10 @@ class SlurmCredentials:
                 self._key = f.read()
         self._cache: dict[str, tuple[str, float]] = {}
         self._lock = threading.Lock()
+
+    @property
+    def key(self) -> bytes | None:
+        return self._key
 
     @property
     def can_impersonate(self) -> bool:

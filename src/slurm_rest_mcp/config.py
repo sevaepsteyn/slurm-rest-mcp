@@ -20,6 +20,10 @@ Inbound (who may call this server):
   MCP_BASE_URL              Public URL of this server (for OAuth protected-resource metadata).
   MCP_ALLOWED_HOSTS         Comma-separated Host headers accepted (DNS-rebinding protection).
   MCP_LOCAL_ADMIN           auth=none only: "1" exposes admin tools to the local user.
+  MCP_STATEFUL              "1" keeps MCP sessions in memory (single replica). Needed for elicitation with
+                            2025-11-25 clients such as mcp-remote; 2026-07-28 clients confirm statelessly.
+  MCP_ENABLE_WRITE          "1" registers the write tools (submit/cancel). Off by default. With inbound auth
+                            callers also need the slurm:write scope.
 
 Behaviour:
   SLURM_MCP_SITE            Site profile: "generic" (default) or "nersc".
@@ -33,7 +37,7 @@ from dataclasses import dataclass, field
 
 SCOPE_READ = "slurm:read"
 SCOPE_ADMIN = "slurm:admin"
-SCOPE_WRITE = "slurm:write"  # reserved for submit/cancel (not in v0.1)
+SCOPE_WRITE = "slurm:write"
 
 
 def _env(name: str, default: str | None = None) -> str | None:
@@ -58,6 +62,8 @@ class Config:
     base_url: str | None = None
     allowed_hosts: list[str] = field(default_factory=list)
     local_admin: bool = False
+    enable_write: bool = False
+    stateful: bool = False
     site: str = "generic"
     timeout: float = 30.0
 
@@ -82,6 +88,8 @@ class Config:
             base_url=_env("MCP_BASE_URL"),
             allowed_hosts=[h.strip() for h in (_env("MCP_ALLOWED_HOSTS", "") or "").split(",") if h.strip()],
             local_admin=_env("MCP_LOCAL_ADMIN", "0") == "1",
+            enable_write=_env("MCP_ENABLE_WRITE", "0") == "1",
+            stateful=_env("MCP_STATEFUL", "0") == "1",
             site=_env("SLURM_MCP_SITE", "generic"),
             timeout=float(_env("SLURM_MCP_TIMEOUT", "30")),
         )

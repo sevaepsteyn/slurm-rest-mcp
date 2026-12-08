@@ -1,4 +1,9 @@
-"""Thin async client for slurmrestd. GET-only: read-only is enforced here, not by tool annotations."""
+"""Thin async client for slurmrestd.
+
+Read-only is enforced here, not by tool annotations: get()/get_path() only ever issue GET, and
+the write methods (submit_job, cancel_job) refuse to run unless the server was started with
+MCP_ENABLE_WRITE=1. There is no generic POST/DELETE.
+"""
 
 from __future__ import annotations
 
@@ -78,8 +83,38 @@ class SlurmClient:
             )
         return await self._checked(full_path, user, params or {})
 
-    async def _checked(self, path: str, user: str, params: dict) -> dict:
-        data = await self._raw_get(path, user, params)
+    # ------------------------------------------------------------ writes (opt-in)
+
+    def _require_write(self) -> None:
+        if not self.cfg.enable_write:
+            raise SlurmError("Write operations are disabled on this server (MCP_ENABLE_WRITE is not set).")
+
+    async def submit_job(self, user: str, script: str, job: dict) -> dict:
+        self._require_write()
+        v = await self.version(user)
+        return await self._checked(f"/slurm/{v}/job/submit", user, {}, method="POST",
+                                   body={"script": script, "job": job})
+
+    async def cancel_job(self, user: str, job_id: str) -> dict:
+        self._require_write()
+        if not re.fullmatch(r"\d+(_\d+)?", job_id):
+            raise SlurmError(f"Invalid job id {job_id!r}.")
+        v = await self.version(user)
+        data = await self._checked(f"/slurm/{v}/job/{job_id}", user, {}, method="DELETE")
+        # slurmrestd 26.05 reports a refused signal (e.g. another user's job) as HTTP 200 with an empty
+        # "errors" list and the real result per job in status[].error; checking errors alone reports
+        # a false success.
+        failed = [s["error"] for s in data.get("status") or []
+                  if (s.get("error") or {}).get("code") not in (None, 0)]
+        if failed:
+            msg = "; ".join(f.get("message") or f.get("string") or str(f) for f in failed)
+            raise SlurmError(msg, errors=failed)
+        return data
+
+    # ------------------------------------------------------------ plumbing
+
+    async def _checked(self, path: str, user: str, params: dict, method: str = "GET", body: dict | None = None) -> dict:
+        data = await self._raw_get(path, user, params, method=method, body=body)
         errors = data.get("errors") or []
         if errors:
             msgs = "; ".join(e.get("description") or e.get("error") or str(e) for e in errors)
@@ -88,15 +123,18 @@ class SlurmClient:
             raise SlurmError(f"slurmrestd reported: {msgs}", errors=errors)
         return data
 
-    async def _raw_get(self, path: str, user: str, params: dict) -> dict:
+    async def _raw_get(self, path: str, user: str, params: dict, method: str = "GET", body: dict | None = None) -> dict:
         params = {k: v for k, v in params.items() if v not in (None, "")}
         for attempt in (0, 1):
             headers = self.creds.headers(user, force_refresh=attempt == 1)
             try:
-                r = await self._http.get(path, params=params, headers=headers)
+                if method == "GET":
+                    r = await self._http.get(path, params=params, headers=headers)
+                else:
+                    r = await self._http.request(method, path, params=params, headers=headers, json=body)
             except httpx.HTTPError as e:
                 raise SlurmError(f"Cannot reach slurmrestd at {self.cfg.rest_url}: {e.__class__.__name__}: {e}") from e
-            if r.status_code in (401, 511) and attempt == 0:
+            if r.status_code in (401, 511) and attempt == 0 and method == "GET":  # never replay writes
                 continue  # token expired or rotated: mint/fetch a fresh one once
             break
         if r.status_code in (401, 511):

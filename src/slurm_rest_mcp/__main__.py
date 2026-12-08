@@ -12,10 +12,11 @@ from .server import create_server
 def build_http_app(mcp, cfg: Config):
     """Streamable HTTP app. With MCP_ALLOWED_HOSTS set, Host/Origin checking is strict (DNS-rebinding
     protection); FastMCP leaves it off by default, and allowed_hosts alone does not enable it."""
+    stateless = not cfg.stateful
     if cfg.allowed_hosts:
-        return mcp.http_app(path="/mcp", stateless_http=True, host_origin_protection=True,
+        return mcp.http_app(path="/mcp", stateless_http=stateless, host_origin_protection=True,
                             allowed_hosts=cfg.allowed_hosts)
-    return mcp.http_app(path="/mcp", stateless_http=True)
+    return mcp.http_app(path="/mcp", stateless_http=stateless)
 
 
 def main() -> None:

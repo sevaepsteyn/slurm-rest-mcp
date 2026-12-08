@@ -49,5 +49,14 @@ def slurmrestd():
             r.get(path).mock(return_value=httpx.Response(200, json=fixture(name)))
         r.get(f"{v}/job/27").mock(return_value=httpx.Response(404, json=fixture("job_missing")))
         r.get(f"{v}/job/99999").mock(return_value=httpx.Response(404, json=fixture("job_missing")))
+        r.post(f"{v}/job/submit").mock(return_value=httpx.Response(
+            200, json={"job_id": 77, "step_id": "batch", "job_submit_user_msg": "", "errors": [], "warnings": []}))
+        r.delete(f"{v}/job/29").mock(return_value=httpx.Response(200, json={"errors": [], "warnings": []}))
+        # Real 26.05 response when the caller may not cancel the job: HTTP 200, no "errors".
+        r.delete(f"{v}/job/28").mock(return_value=httpx.Response(200, json={
+            "status": [{"error": {"string": "Access/permission denied", "code": 2002,
+                                  "message": "Access/permission denied"},
+                        "step_id": "28", "job_id": {"set": True, "infinite": False, "number": 28},
+                        "federation": {"sibling": ""}}], "errors": [], "warnings": []}))
         r.get(f"{db}/job/99999").mock(return_value=httpx.Response(200, json={"jobs": [], "errors": [], "warnings": []}))
         yield r

@@ -1,12 +1,13 @@
 # slurm-rest-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that lets AI assistants (Claude Desktop, Claude Code,
-any MCP client) inspect a Slurm cluster through **slurmrestd**, Slurm's REST API. It is written for
+any MCP client) inspect, and optionally use, a Slurm cluster through **slurmrestd**, Slurm's REST API. It is written for
 both users ("why is my job pending?", "how efficient was job 1234?") and admins ("which nodes are
 drained and why?", "what limits does this QOS set?").
 
-- **Read-only.** The HTTP client can only send GET requests; write tools will come later as separate,
-  confirmed tools (see Roadmap).
+- **Read-only by default.** Read tools can only send GET requests. Submitting and cancelling jobs are two
+  separate opt-in tools (`MCP_ENABLE_WRITE=1` plus the `slurm:write` scope), and each one asks a human
+  to confirm first.
 - **Short answers.** slurmrestd's job object has about 140 fields. Tools return the 10–20 that matter, in the
   units `squeue`/`sacct`/`seff` use, and every list is paged.
 - **Acts as the caller.** Each MCP caller maps to a Slurm user. The server mints a short-lived Slurm JWT
@@ -32,9 +33,37 @@ cluster. `v0.0.44` is detected but untested.
 | `slurm_config_get` | `scontrol show config` | slurm.conf parameters (filter by name or value) |
 | `slurm_batch_script_draft` | – | Writes an sbatch script, checks it against the live cluster and site policy. Never submits |
 | `slurm_api_search` / `slurm_api_get` | – | **Admin scope only:** search the OpenAPI spec and make raw GET requests for anything else |
+| `slurm_job_submit` | `sbatch` | **Opt-in write:** submit a batch script as the caller, after confirmation |
+| `slurm_job_cancel` | `scancel` | **Opt-in write:** cancel a job as the caller, after confirmation (annotated destructive) |
 
-All tools are annotated `readOnlyHint`. With inbound auth, the admin tools appear in `tools/list` only for
-tokens with the `slurm:admin` scope.
+Read tools are annotated `readOnlyHint`. With inbound auth, `tools/list` is filtered per caller: admin
+tools need the `slurm:admin` scope, write tools need `slurm:write`.
+
+### Submitting and cancelling: how confirmation works
+
+Nothing changes on the cluster until a human says yes:
+
+1. **Elicitation** (preferred). If the client supports it, the server asks the human directly with a
+   readable summary ("Submit this Slurm job? qos: debug, time_limit: 00:02:00, ...") and acts only on
+   an explicit accept.
+   - On 2026-07-28 connections this is a multi-round-trip `input_required` result, and the answer is
+     bound to the exact request through sealed `request_state`.
+   - On 2025-11-25 connections (for example via `mcp-remote`) it is a server-to-client request. That
+     needs `MCP_STATEFUL=1`, because a stateless server cannot route the answer back.
+2. **Confirmation token** (fallback). The first call returns a preview and a 5-minute HMAC token bound to
+   (Slurm user, action, exact payload); only a second call carrying the token acts. A changed script,
+   job or user invalidates it. This is a deliberate two-step that relies on the model showing the
+   preview and on the client's own tool-approval prompt. It is not proof that a human approved.
+
+Slurm still has the last word: a user cannot cancel someone else's job unless they are a Slurm
+operator or admin.
+
+`slurm_job_submit` parses `#SBATCH` lines itself, because **slurmrestd ignores them** (see quirks below).
+It supports the common options (`--job-name --account --partition --qos --constraint --nodes --ntasks
+--ntasks-per-node --cpus-per-task --time --mem --mem-per-cpu --gpus* --gres --array --output --error
+--dependency --reservation --comment --chdir --[no-]requeue`). Any other option is rejected rather than
+silently dropped. The job then gets the same partition, feature and site-policy checks as
+`slurm_batch_script_draft`.
 
 ## Quick start (local, stdio)
 
@@ -60,10 +89,12 @@ For a Kubernetes deployment next to slurmrestd, see [deploy/k8s/slurm-rest-mcp.y
 | `SLURM_JWT_KEY_FILE` | slurmctld's `jwt_key` (HS256). Enables per-caller tokens. **Privileged** (see below) |
 | `SLURM_JWT` / `SLURM_JWT_CMD` / `SLURM_USER` | Single-identity alternative for local use |
 | `MCP_AUTH` | `none` (stdio/dev), `tokens` (hashed API tokens) or `oidc` |
-| `MCP_TOKENS_FILE` | JSON list: `{"name","sha256","slurm_user","scopes":["slurm:read","slurm:admin"]}` |
+| `MCP_TOKENS_FILE` | JSON list: `{"name","sha256","slurm_user","scopes":["slurm:read","slurm:write","slurm:admin"]}` |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_JWKS_URI`, `MCP_OIDC_AUDIENCE`, `MCP_OIDC_USER_CLAIM`, `MCP_BASE_URL` | OIDC resource-server mode; publishes RFC 9728 metadata (**untested**) |
 | `MCP_ALLOWED_HOSTS` | Host names clients use. Turns on strict Host/Origin checking (DNS-rebinding protection) |
 | `MCP_LOCAL_ADMIN` | `1` exposes admin tools when `MCP_AUTH=none` |
+| `MCP_ENABLE_WRITE` | `1` registers `slurm_job_submit` / `slurm_job_cancel` (default off) |
+| `MCP_STATEFUL` | `1` keeps sessions in memory (one replica). Needed for elicitation with 2025-11-25 clients |
 | `SLURM_MCP_SITE` | `generic` (default) or `nersc` |
 
 Create a token entry: `python -c "import secrets;print(secrets.token_urlsafe(32))"` gives the token for
@@ -88,10 +119,13 @@ the client; store only `sha256` of it on the server.
   including root/SlurmUser. Run the server like other Slurm infrastructure, keep the key in a Secret
   mounted read-only, and keep `slurm:admin` tokens rare.
 - **Visibility is Slurm's job.** Slurm decides what each user can see. Without `PrivateData` in
-  slurm.conf every user can see every job. Also, a user name slurmctld cannot resolve becomes
-  `nobody`, not an error.
-- **Read-only, enforced in code.** `SlurmClient` has no method that issues anything but GET. The admin
-  passthrough accepts only versioned `/slurm|slurmdb|util/v0.0.x/` paths.
+  slurm.conf every user can see every job.
+- **Users must exist where Slurm runs.** A user name slurmctld cannot resolve silently becomes `nobody`,
+  not an error. slurmrestd also needs the users, or job owners come back as `""`.
+- **Read-only unless enabled, enforced in code.** Read tools and the admin passthrough only issue GET;
+  the passthrough accepts only versioned `/slurm|slurmdb|util/v0.0.x/` paths. The only non-GET calls are
+  `submit_job` and `cancel_job`, which refuse to run unless `MCP_ENABLE_WRITE=1`. A write is never
+  retried automatically.
 - **Untrusted text.** Job names, comments and node reasons are user-controlled. The server instructions
   tell the model to treat them as data, not instructions.
 - **Audit.** Every tool call is logged with tool, Slurm user, client and arguments.
@@ -137,6 +171,10 @@ and the MCP specification.
   converts them to unix seconds.
 - An unknown job is a 404 from slurmctld but a 200 with an empty list from slurmdbd. An unknown node is
   a generic "Failure to query node" error.
+- `POST /slurm/v0.0.45/job/submit` **ignores `#SBATCH` directives** in the script; the job runs with
+  partition defaults. Options must go in the `job` object, so the server parses directives itself.
+- `DELETE /slurm/v0.0.45/job/{id}` reports a refusal (e.g. another user's job) as HTTP 200 with an
+  empty `errors` list; the real result is in `status[].error`. The server checks it.
 
 ## License
 
@@ -150,8 +188,7 @@ uv sync && uv run pytest        # offline tests replay responses recorded from a
 
 ## Roadmap
 
-1. Write tools behind a `slurm:write` scope with human confirmation (MCP elicitation): submit from a
-   drafted script, cancel, hold/release; admin drain/resume.
+1. More write tools: hold/release and job updates for users; drain/resume for admins.
 2. A NERSC Superfacility API backend (asynchronous tasks, 10-minute OAuth tokens) behind the same tools.
 3. Public deployment recipe: OIDC, Cloudflare Tunnel or Tailscale Funnel, and the Claude connector flow.
 4. Evaluations from realistic user/admin tasks, measuring tokens, call counts and errors.
