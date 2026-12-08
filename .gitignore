@@ -9,3 +9,5 @@ build/
 *.key
 tokens.json
 lab-token
+# site-specific deployment (copy from deploy/k8s/slurm-rest-mcp.example.yaml)
+deploy/k8s/slurm-rest-mcp.yaml

@@ -1,0 +1,85 @@
+# Example: slurm-rest-mcp next to a Slinky Slurm cluster (namespace "slurm", Service "slurm-restapi").
+# Copy to slurm-rest-mcp.yaml (git-ignored) and adjust image, MCP_ALLOWED_HOSTS and the Service for your site.
+# Needs Secret slurm-rest-mcp-tokens (key tokens.json): see the Kubernetes section of the README.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: slurm-rest-mcp
+  namespace: slurm
+automountServiceAccountToken: false   # it never talks to the Kubernetes API
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: slurm-rest-mcp
+  namespace: slurm
+  labels: {app.kubernetes.io/name: slurm-rest-mcp}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: slurm-rest-mcp}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: slurm-rest-mcp}
+    spec:
+      serviceAccountName: slurm-rest-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mcp
+          image: slurm-rest-mcp:0.2.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: SLURM_REST_URL, value: "http://slurm-restapi:6820"}
+            # The JWT key lets this pod act as ANY Slurm user: it is the privileged part.
+            - {name: SLURM_JWT_KEY_FILE, value: /etc/slurm-rest-mcp/jwt/jwt.key}
+            - {name: MCP_AUTH, value: tokens}
+            - {name: MCP_TOKENS_FILE, value: /etc/slurm-rest-mcp/tokens/tokens.json}
+            # Host names/IPs clients use to reach this server (DNS-rebinding protection). Set to yours.
+            - {name: MCP_ALLOWED_HOSTS, value: "mcp.example.org"}
+            - {name: SLURM_MCP_SITE, value: generic}
+            # Submit/cancel tools (still need the slurm:write scope and human confirmation).
+            - {name: MCP_ENABLE_WRITE, value: "1"}
+            # One replica + in-memory sessions, so 2025-11-25 clients (mcp-remote) can be asked to confirm.
+            - {name: MCP_STATEFUL, value: "1"}
+          ports:
+            - {name: http, containerPort: 8000}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 30
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: jwt, mountPath: /etc/slurm-rest-mcp/jwt, readOnly: true}
+            - {name: tokens, mountPath: /etc/slurm-rest-mcp/tokens, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: jwt
+          secret: {secretName: slurm-auth-jwt, defaultMode: 0440}   # created by the Slinky chart
+        - name: tokens
+          secret: {secretName: slurm-rest-mcp-tokens, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: slurm-rest-mcp
+  namespace: slurm
+spec:
+  type: NodePort
+  selector: {app.kubernetes.io/name: slurm-rest-mcp}
+  ports:
+    - {name: http, port: 8000, targetPort: http, nodePort: 30800}

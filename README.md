@@ -80,7 +80,7 @@ uvx --from git+https://github.com/<owner>/slurm-rest-mcp slurm-rest-mcp     # st
 slurm-rest-mcp --http --host 0.0.0.0 --port 8000      # Streamable HTTP at /mcp, health at /healthz
 ```
 
-For a Kubernetes deployment next to slurmrestd, see [deploy/k8s/slurm-rest-mcp.yaml](deploy/k8s/slurm-rest-mcp.yaml)
+For a Kubernetes deployment next to slurmrestd, see [deploy/k8s/slurm-rest-mcp.example.yaml](deploy/k8s/slurm-rest-mcp.example.yaml) (copy it to `slurm-rest-mcp.yaml`, which is git-ignored, and set your host names)
 (non-root, read-only root filesystem, no service-account token, probes).
 
 | Variable | Meaning |
