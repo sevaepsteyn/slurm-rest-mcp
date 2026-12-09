@@ -163,3 +163,25 @@ async def test_cancel_permission_denied_is_not_reported_as_success(key_file, slu
         r = await c.call_tool("slurm_job_cancel", {"job_id": "28", "confirm_token": first["confirm_token"]},
                               raise_on_error=False)
     assert r.is_error and "Access/permission denied" in r.content[0].text
+
+
+EXAMPLES = sorted((__import__("pathlib").Path(__file__).parent.parent / "examples" / "jobs").glob("*.sbatch"))
+
+
+@pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.name)
+def test_example_job_scripts_parse(path):
+    p = jobscript.parse(path.read_text())
+    assert p.job.get("name") and p.time_minutes
+
+
+def test_nersc_example_passes_site_policy():
+    from slurm_rest_mcp.profiles import get_profile
+
+    path = next(p for p in EXAMPLES if p.name == "nersc-perlmutter-gpu.sbatch")
+    j = jobscript.parse(path.read_text()).job
+    warnings = get_profile("nersc").check({
+        "constraint": j.get("constraints"), "account": j.get("account"), "qos": j.get("qos"),
+        "nodes": int(j["nodes"]), "time_minutes": j["time_limit"]["number"],
+        "ntasks_per_node": j.get("tasks_per_node"), "cpus_per_task": j.get("cpus_per_task"), "gpus_per_node": 4,
+    })
+    assert warnings == []

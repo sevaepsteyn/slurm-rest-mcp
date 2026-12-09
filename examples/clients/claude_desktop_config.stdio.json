@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "slurm": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/sevaepsteyn/slurm-rest-mcp", "slurm-rest-mcp"],
+      "env": {
+        "SLURM_REST_URL": "https://slurmrestd.example.org:6820",
+        "SLURM_JWT_CMD": "ssh login.example.org scontrol token lifespan=3600",
+        "SLURM_USER": "alice",
+        "SLURM_MCP_SITE": "generic"
+      }
+    }
+  }
+}

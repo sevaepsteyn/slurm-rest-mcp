@@ -8,6 +8,7 @@ MCP_ENABLE_WRITE=1. There is no generic POST/DELETE.
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 from typing import Any
 
@@ -16,8 +17,15 @@ import httpx
 from .config import Config
 from .identity import SlurmCredentials
 
+log = logging.getLogger("slurm_rest_mcp")
+
 SUPPORTED_VERSIONS = ("v0.0.45", "v0.0.44")  # newest first; fixtures/tests cover v0.0.45
-_PATH_RE = re.compile(r"^/(slurm|slurmdb|util)/v0\.0\.\d+/[A-Za-z0-9_./{}%:-]*$")
+_PATH_RE = re.compile(r"/(slurm|slurmdb|util)/v0\.0\.\d+/[A-Za-z0-9_.:/-]*")
+
+
+def _safe_rel(path: str) -> bool:
+    """No dot segments, percent-escapes or query/fragment: the path cannot leave its plugin root."""
+    return not any(seg in (".", "..") for seg in path.split("/")) and not set(path) & set("%?#\\")
 
 
 class SlurmError(Exception):
@@ -71,12 +79,14 @@ class SlurmClient:
 
     async def get(self, plugin: str, path: str, user: str, params: dict[str, Any] | None = None) -> dict:
         """GET /{plugin}/{version}/{path}, e.g. get("slurm", "jobs/", user)."""
+        if not _safe_rel(path):
+            raise SlurmError(f"Invalid path {path!r}.")
         v = await self.version(user)
         return await self._checked(f"/{plugin}/{v}/{path.lstrip('/')}", user, params or {})
 
     async def get_path(self, full_path: str, user: str, params: dict[str, Any] | None = None) -> dict:
         """GET an explicit versioned path (admin escape hatch). Rejects anything not under a plugin root."""
-        if not _PATH_RE.match(full_path) or ".." in full_path:
+        if not _PATH_RE.fullmatch(full_path) or not _safe_rel(full_path):
             raise SlurmError(
                 f"Path {full_path!r} is not allowed. Use a versioned slurmrestd path such as "
                 "/slurm/v0.0.45/nodes/ or /slurmdb/v0.0.45/qos/ (see slurm_api_search)."
@@ -133,7 +143,9 @@ class SlurmClient:
                 else:
                     r = await self._http.request(method, path, params=params, headers=headers, json=body)
             except httpx.HTTPError as e:
-                raise SlurmError(f"Cannot reach slurmrestd at {self.cfg.rest_url}: {e.__class__.__name__}: {e}") from e
+                log.warning("slurmrestd at %s unreachable: %r", self.cfg.rest_url, e)
+                raise SlurmError(f"Cannot reach slurmrestd ({e.__class__.__name__}). "
+                                 "The cluster's REST API may be down; try again shortly.") from e
             if r.status_code in (401, 511) and attempt == 0 and method == "GET":  # never replay writes
                 continue  # token expired or rotated: mint/fetch a fresh one once
             break

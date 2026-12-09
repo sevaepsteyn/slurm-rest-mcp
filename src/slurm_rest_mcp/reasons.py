@@ -44,7 +44,7 @@ REASONS: dict[str, tuple[str, str]] = {
     "NodeDown": ("A node required by the job is DOWN.", "Wait for admins, or remove the node requirement."),
     "BadConstraints": (
         "The job's constraints (--constraint/-C, features) cannot be satisfied by any node.",
-        "Check valid node features (list_nodes) and fix -C.",
+        "Check valid node features (slurm_nodes_search) and fix -C.",
     ),
     "InvalidAccount": ("The job's account is invalid.", "Resubmit with a valid --account."),
     "InvalidQOS": ("The job's QOS is invalid or not allowed for this user/account.", "Resubmit with a valid --qos."),
@@ -86,11 +86,20 @@ def explain(reason: str | None) -> dict | None:
     for prefix in sorted(_LIMIT_FAMILIES, key=len, reverse=True):
         if head.startswith(prefix) and head.endswith("Limit"):
             what = head[len(prefix):-len("Limit")]
+            if what.endswith("PerJob") or what.startswith("MinTRES"):
+                # A limit on the job itself: other jobs finishing will not help.
+                return {
+                    "reason": reason,
+                    "meaning": f"The job's own request breaks {_LIMIT_FAMILIES[prefix]} ({what}). "
+                    "It will not start as submitted.",
+                    "action": "Cancel and resubmit within the limit (or `scontrol update` it while pending), "
+                    "or use a QOS/account that allows it. slurm_limits_get shows the configured limits.",
+                }
             return {
                 "reason": reason,
                 "meaning": f"The job would exceed {_LIMIT_FAMILIES[prefix]} ({what}). "
                 "It starts when usage under that limit drops.",
-                "action": "Wait for your other jobs to finish, or ask about the limit "
-                "(list_associations / list_qos show configured limits).",
+                "action": "Wait for your (or your group's) other jobs to finish. "
+                "slurm_limits_get shows the configured limits.",
             }
     return {"reason": reason, "meaning": "Not in the built-in table; see `man squeue` JOB REASON CODES.", "action": ""}

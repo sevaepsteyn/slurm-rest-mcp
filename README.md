@@ -17,6 +17,10 @@ drained and why?", "what limits does this QOS set?").
 Tested against Slurm 26.05 (REST API `v0.0.45`) on a [Slinky](https://github.com/SlinkyProject)
 cluster. `v0.0.44` is detected but untested.
 
+**Documentation:** [Setup](docs/setup.md) (local, shared HTTP, Kubernetes; clients; troubleshooting) ·
+[User guide](docs/user-guide.md) (what to ask, submitting and cancelling) ·
+[Examples](examples/) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+
 ## Tools
 
 | Tool | Like | Purpose |
@@ -41,7 +45,8 @@ tools need the `slurm:admin` scope, write tools need `slurm:write`.
 
 ### Submitting and cancelling: how confirmation works
 
-Nothing changes on the cluster until a human says yes:
+Nothing changes on the cluster until a human says yes. The preview shows the whole script (and its
+SHA-256), not just a summary, so what is approved is what runs:
 
 1. **Elicitation** (preferred). If the client supports it, the server asks the human directly with a
    readable summary ("Submit this Slurm job? qos: debug, time_limit: 00:02:00, ...") and acts only on
@@ -50,9 +55,9 @@ Nothing changes on the cluster until a human says yes:
      bound to the exact request through sealed `request_state`.
    - On 2025-11-25 connections (for example via `mcp-remote`) it is a server-to-client request. That
      needs `MCP_STATEFUL=1`, because a stateless server cannot route the answer back.
-2. **Confirmation token** (fallback). The first call returns a preview and a 5-minute HMAC token bound to
-   (Slurm user, action, exact payload); only a second call carrying the token acts. A changed script,
-   job or user invalidates it. This is a deliberate two-step that relies on the model showing the
+2. **Confirmation token** (fallback). The first call returns a preview and a 5-minute, single-use HMAC
+   token bound to (Slurm user, action, exact payload); only a second call carrying the token acts, once.
+   A changed script, job or user invalidates it. This is a deliberate two-step that relies on the model showing the
    preview and on the client's own tool-approval prompt. It is not proof that a human approved.
 
 Slurm still has the last word: a user cannot cancel someone else's job unless they are a Slurm
@@ -71,14 +76,17 @@ silently dropped. The job then gets the same partition, feature and site-policy 
 # A token from the cluster (any login node):  scontrol token lifespan=3600  ->  SLURM_JWT=...
 export SLURM_REST_URL=http://slurmrestd.example.org:6820
 export SLURM_JWT=eyJ...          # or SLURM_JWT_CMD="ssh login scontrol token" to refresh automatically
-uvx --from git+https://github.com/<owner>/slurm-rest-mcp slurm-rest-mcp     # stdio server
+uvx --from git+https://github.com/sevaepsteyn/slurm-rest-mcp slurm-rest-mcp     # stdio server
 ```
 
 ## Running as a shared HTTP service
 
 ```sh
+slurm-rest-mcp token --user alice --scopes read,write --name alice-laptop   # per-user client token
 slurm-rest-mcp --http --host 0.0.0.0 --port 8000      # Streamable HTTP at /mcp, health at /healthz
 ```
+
+The full walkthrough, including TLS and the JWT key, is in [docs/setup.md](docs/setup.md).
 
 For a Kubernetes deployment next to slurmrestd, see [deploy/k8s/slurm-rest-mcp.example.yaml](deploy/k8s/slurm-rest-mcp.example.yaml) (copy it to `slurm-rest-mcp.yaml`, which is git-ignored, and set your host names)
 (non-root, read-only root filesystem, no service-account token, probes).
@@ -91,14 +99,17 @@ For a Kubernetes deployment next to slurmrestd, see [deploy/k8s/slurm-rest-mcp.e
 | `MCP_AUTH` | `none` (stdio/dev), `tokens` (hashed API tokens) or `oidc` |
 | `MCP_TOKENS_FILE` | JSON list: `{"name","sha256","slurm_user","scopes":["slurm:read","slurm:write","slurm:admin"]}` |
 | `MCP_OIDC_ISSUER`, `MCP_OIDC_JWKS_URI`, `MCP_OIDC_AUDIENCE`, `MCP_OIDC_USER_CLAIM`, `MCP_BASE_URL` | OIDC resource-server mode; publishes RFC 9728 metadata (**untested**) |
-| `MCP_ALLOWED_HOSTS` | Host names clients use. Turns on strict Host/Origin checking (DNS-rebinding protection) |
+| `MCP_ALLOWED_HOSTS` | Host names clients use besides localhost. Host/Origin checking (DNS-rebinding protection) is always on |
+| `MCP_DENIED_USERS` | Slurm users the server never acts as (default `root,slurm`) |
+| `MCP_FORWARDED_ALLOW_IPS` | Proxies trusted for `X-Forwarded-*` (default `127.0.0.1`) |
+| `MCP_INSECURE_NO_AUTH` | `1` allows `MCP_AUTH=none` over HTTP on a non-loopback address. Avoid |
 | `MCP_LOCAL_ADMIN` | `1` exposes admin tools when `MCP_AUTH=none` |
 | `MCP_ENABLE_WRITE` | `1` registers `slurm_job_submit` / `slurm_job_cancel` (default off) |
 | `MCP_STATEFUL` | `1` keeps sessions in memory (one replica). Needed for elicitation with 2025-11-25 clients |
 | `SLURM_MCP_SITE` | `generic` (default) or `nersc` |
 
-Create a token entry: `python -c "import secrets;print(secrets.token_urlsafe(32))"` gives the token for
-the client; store only `sha256` of it on the server.
+`slurm-rest-mcp token` prints a new token for the client and the tokens-file entry, which stores only
+its SHA-256.
 
 ### Connecting clients
 
@@ -128,7 +139,13 @@ the client; store only `sha256` of it on the server.
   retried automatically.
 - **Untrusted text.** Job names, comments and node reasons are user-controlled. The server instructions
   tell the model to treat them as data, not instructions.
-- **Audit.** Every tool call is logged with tool, Slurm user, client and arguments.
+- **No privileged or unauthenticated defaults.** Over HTTP the server refuses `MCP_AUTH=none` on a
+  non-loopback address, never acts as `root`/`slurm`, and rejects requests without a token when auth
+  is on. IDs that become URL path segments are validated.
+- **Audit.** Every tool call is logged as JSON with tool, Slurm user, client and arguments;
+  submissions also record the script's SHA-256.
+
+See [SECURITY.md](SECURITY.md) for the full list of controls and how to report a vulnerability.
 
 ## Site profiles
 
@@ -185,6 +202,8 @@ BSD 3-Clause, see [LICENSE](LICENSE).
 ```sh
 uv sync && uv run pytest        # offline tests replay responses recorded from a 26.05 cluster
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 

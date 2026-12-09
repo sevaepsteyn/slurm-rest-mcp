@@ -7,6 +7,7 @@ admin-scoped generic GET for everything else. Read-only is enforced in SlurmClie
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -30,6 +31,25 @@ from .identity import Caller, SlurmCredentials, build_auth, caller_from_token
 from .profiles import get_profile
 
 log = logging.getLogger("slurm_rest_mcp")
+
+MAX_SCRIPT_BYTES = 64 * 1024
+SCRIPT_PREVIEW_CHARS = 6000
+_JOB_RE = re.compile(r"\d+(_\d+)?")
+_NODE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def _job_id(job_id: str) -> str:
+    job_id = str(job_id).strip()
+    if not _JOB_RE.fullmatch(job_id):
+        raise ToolError(f"Invalid job id {job_id!r}: use digits, or JOBID_TASK for an array task (e.g. 123_4).")
+    return job_id
+
+
+def _show_script(script: str) -> str:
+    if len(script) <= SCRIPT_PREVIEW_CHARS:
+        return script
+    return (script[:SCRIPT_PREVIEW_CHARS]
+            + f"\n... [{len(script) - SCRIPT_PREVIEW_CHARS} more characters not shown; check script_sha256]")
 
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 SUBMIT = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": False}
@@ -106,7 +126,10 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
     creds = SlurmCredentials(cfg)
     slurm = client or SlurmClient(cfg, creds)
     instructions = BASE_INSTRUCTIONS + (f"\n{profile.instructions}\n" if profile.instructions else "")
+    # mask_error_details: unexpected exceptions reach clients as a generic error (details stay in
+    # our log); ToolError messages, which we write to be actionable, pass through.
     mcp = FastMCP("slurm", version=__version__, instructions=instructions, auth=build_auth(cfg),
+                  mask_error_details=True,
                   website_url="https://slurm.schedmd.com/rest_api.html")
     # Admin tools: with inbound auth, gate on the slurm:admin scope (tools/list is filtered per caller).
     # Without inbound auth (local stdio), register them only if MCP_LOCAL_ADMIN=1.
@@ -125,13 +148,17 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
             return mcp.tool(fn, annotations=annotations, auth=write_auth, tags={"write"}) if cfg.enable_write else fn
         return deco
 
+    def audit(**fields: Any) -> None:
+        # One JSON object per line, so values (client names, OIDC claims) cannot forge log lines.
+        log.info("audit %s", json.dumps(fields, default=str, sort_keys=True))
+
     def caller(tool: str, **args: Any) -> Caller:
         try:
             c = caller_from_token(cfg, get_access_token())
         except PermissionError as e:
             raise ToolError(str(e)) from None
-        log.info("audit tool=%s user=%s client=%s args=%s", tool, c.slurm_user, c.client,
-                 json.dumps({k: v for k, v in args.items() if v not in (None, "")}, default=str))
+        audit(tool=tool, user=c.slurm_user, client=c.client,
+              args={k: v for k, v in args.items() if v not in (None, "")})
         return c
 
     async def get(plugin: str, path: str, who: Caller, params: dict | None = None) -> dict:
@@ -233,6 +260,7 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
         reason and gives the scheduler's expected start; for finished jobs gives exit code, steps
         and CPU/memory efficiency. Falls back to accounting when the job has left the queue."""
         who = caller("slurm_job_get", job_id=job_id)
+        job_id = _job_id(job_id)
         live = None
         try:
             data = await slurm.get("slurm", f"job/{job_id}", who.slurm_user)
@@ -343,6 +371,8 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
         """One node in depth: hardware, reserved (specialized) cores/memory, TRES, slurmd version,
         boot/last-busy times, and the jobs currently on it."""
         who = caller("slurm_node_get", name=name)
+        if not _NODE_RE.fullmatch(name):
+            raise ToolError(f"Invalid node name {name!r}.")
         try:
             nodes = (await slurm.get("slurm", f"node/{name}", who.slurm_user)).get("nodes", [])
         except SlurmError:  # slurmrestd reports an unknown node as a generic query failure
@@ -580,7 +610,12 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
         """Submit a batch job AS THE CALLING USER, after human confirmation. #SBATCH options are parsed
         here (slurmrestd itself ignores them); unsupported options are rejected rather than dropped.
         The job is checked against partition limits, node features and site policy first."""
-        who = caller("slurm_job_submit", work_dir=work_dir, confirmed=bool(confirm_token))
+        script_sha = hashlib.sha256(script.encode()).hexdigest()
+        who = caller("slurm_job_submit", work_dir=work_dir, confirmed=bool(confirm_token),
+                     script_sha256=script_sha)
+        if len(script.encode()) > MAX_SCRIPT_BYTES:
+            raise ToolError(f"Script is larger than {MAX_SCRIPT_BYTES // 1024} KiB; keep large logic in files "
+                            "on the cluster and call them from the batch script.")
         try:
             parsed = jobscript.parse(script)
         except jobscript.ScriptError as e:
@@ -600,11 +635,14 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
         })
         preview = fmt.prune({"action": "submit batch job", "as_slurm_user": who.slurm_user,
                              **parsed.summary(), "work_dir": job["current_working_directory"],
-                             "first_command": next((l.strip() for l in script.splitlines()[1:]
-                                                    if l.strip() and not l.strip().startswith("#")), None),
                              "warnings": warnings})
+        # The human approves the WHOLE script, not a summary: a summary could hide what runs.
+        preview["script"] = _show_script(script)
+        preview["script_sha256"] = script_sha
         payload = {"script": script, "job": job}
-        question = "Submit this Slurm job?\n" + "\n".join(f"  {k}: {v}" for k, v in preview.items() if k != "action")
+        question = ("Submit this Slurm job?\n"
+                    + "\n".join(f"  {k}: {v}" for k, v in preview.items() if k not in ("action", "script"))
+                    + "\n\nScript that will run:\n" + preview["script"])
         gate = await confirmed(ctx, who, "submit", payload, preview, question, confirm_token)
         if gate is not None:
             return gate
@@ -612,7 +650,8 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
             res = await slurm.submit_job(who.slurm_user, script, job)
         except SlurmError as e:
             raise ToolError(f"Submission rejected by Slurm: {e}") from None
-        log.info("audit write=submit user=%s job_id=%s", who.slurm_user, res.get("job_id"))
+        audit(write="submit", user=who.slurm_user, client=who.client, job_id=res.get("job_id"),
+              script_sha256=script_sha)
         return fmt.prune({"status": "submitted", "job_id": str(res.get("job_id")),
                           "message": res.get("job_submit_user_msg"),
                           "slurm_warnings": [w.get("description") for w in res.get("warnings") or []],
@@ -629,6 +668,7 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
         Slurm decides whether you may cancel it (normally only your own jobs, unless you are a Slurm
         operator/admin)."""
         who = caller("slurm_job_cancel", job_id=job_id, confirmed=bool(confirm_token))
+        job_id = _job_id(job_id)
         try:
             live = ((await slurm.get("slurm", f"job/{job_id}", who.slurm_user)).get("jobs") or [None])[0]
         except NotFound:
@@ -653,7 +693,7 @@ def create_server(cfg: Config, client: SlurmClient | None = None) -> FastMCP:
             await slurm.cancel_job(who.slurm_user, job_id)
         except SlurmError as e:
             raise ToolError(f"Slurm refused to cancel job {job_id}: {e}") from None
-        log.info("audit write=cancel user=%s job_id=%s", who.slurm_user, job_id)
+        audit(write="cancel", user=who.slurm_user, client=who.client, job_id=job_id)
         return {"status": "cancel_requested", "job_id": job_id,
                 "next": f"slurm_job_get job_id={job_id} (state becomes CANCELLED)"}
 

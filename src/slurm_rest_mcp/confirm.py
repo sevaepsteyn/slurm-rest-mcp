@@ -6,8 +6,8 @@ Two layers, strongest first:
    a server-to-client request; on 2026-07-28 connections it is a multi-round-trip
    InputRequiredResult whose answer is bound to the exact request via sealed request_state.
 2. Confirmation token: otherwise the first call returns a preview plus a short-lived,
-   HMAC-signed token bound to (Slurm user, action, exact payload). Only a second call
-   with that token acts. This forces a visible preview step and makes the confirmed
+   HMAC-signed, single-use token bound to (Slurm user, action, exact payload). Only a second
+   call with that token acts, once. This forces a visible preview step and makes the confirmed
    request tamper-proof, but a model *could* call twice without asking, so it relies on
    the client's own tool-approval prompt (write tools are annotated non-read-only) and on
    the instruction to show the preview to the user. It is not proof of human consent.
@@ -21,6 +21,7 @@ import hmac
 import json
 import logging
 import secrets
+import threading
 import time
 from typing import Any
 
@@ -34,30 +35,44 @@ class Confirmer:
         # Derive from the cluster JWT key when present so tokens survive restarts/replicas;
         # otherwise per-process random (tokens die with the process; fine for one replica).
         self._key = hashlib.sha256(b"slurm-rest-mcp/confirm\0" + key).digest() if key else secrets.token_bytes(32)
+        # Spent nonces, kept until their token expires. In memory, so single-use holds per replica
+        # (the k8s example runs one replica).
+        self._used: dict[str, int] = {}
+        self._lock = threading.Lock()
 
     @staticmethod
     def digest(payload: Any) -> str:
         return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
+    def _sig(self, user: str, action: str, payload: Any, exp: int, nonce: str) -> str:
+        msg = f"{user}\0{action}\0{self.digest(payload)}\0{exp}\0{nonce}".encode()
+        return base64.urlsafe_b64encode(hmac.new(self._key, msg, hashlib.sha256).digest()).decode().rstrip("=")
+
     def mint(self, user: str, action: str, payload: Any, now: float | None = None) -> str:
         exp = int((now or time.time()) + TOKEN_TTL)
-        msg = f"{user}\0{action}\0{self.digest(payload)}\0{exp}".encode()
-        sig = base64.urlsafe_b64encode(hmac.new(self._key, msg, hashlib.sha256).digest()).decode().rstrip("=")
-        return f"{exp}.{sig}"
+        nonce = secrets.token_urlsafe(12)
+        return f"{exp}.{nonce}.{self._sig(user, action, payload, exp, nonce)}"
 
     def check(self, token: str, user: str, action: str, payload: Any, now: float | None = None) -> str | None:
-        """None if valid, else a reason the model can relay."""
+        """None if valid (and the token is now spent), else a reason the model can relay.
+        Tokens are single-use: one approval performs the action once."""
+        now = now or time.time()
         try:
-            exp_s, _sig = token.split(".", 1)
+            exp_s, nonce, sig = token.split(".", 2)
             exp = int(exp_s)
         except ValueError:
             return "Malformed confirm_token."
-        if (now or time.time()) > exp:
+        if now > exp:
             return "confirm_token expired (5 minutes). Call again without it to get a fresh preview."
-        expected = self.mint(user, action, payload, now=exp - TOKEN_TTL)
-        if not hmac.compare_digest(expected, token):
+        if not hmac.compare_digest(self._sig(user, action, payload, exp, nonce), sig):
             return ("confirm_token does not match this exact request (different job, script, user or action). "
                     "Call again without confirm_token to preview the request as it is now.")
+        with self._lock:
+            self._used = {n: e for n, e in self._used.items() if e >= now}  # forget expired nonces
+            if nonce in self._used:
+                return ("confirm_token was already used; each approval performs the action once. "
+                        "Call again without confirm_token for a new preview.")
+            self._used[nonce] = exp
         return None
 
 

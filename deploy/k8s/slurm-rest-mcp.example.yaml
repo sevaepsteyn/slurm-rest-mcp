@@ -46,6 +46,9 @@ spec:
             - {name: MCP_ENABLE_WRITE, value: "1"}
             # One replica + in-memory sessions, so 2025-11-25 clients (mcp-remote) can be asked to confirm.
             - {name: MCP_STATEFUL, value: "1"}
+            # The ingress controller's pod network, so X-Forwarded-For/Proto are trusted only from it.
+            - {name: MCP_FORWARDED_ALLOW_IPS, value: "10.0.0.0/8"}
+            - {name: MCP_BASE_URL, value: "https://mcp.example.org"}
           ports:
             - {name: http, containerPort: 8000}
           readinessProbe:
@@ -73,13 +76,56 @@ spec:
         - name: tmp
           emptyDir: {}
 ---
+# ClusterIP: put a TLS-terminating Ingress (or tunnel) in front. Bearer tokens and job scripts
+# must not cross a network in cleartext. For a single-host lab, a NodePort plus a VPN is the
+# pragmatic alternative (see docs/setup.md).
 apiVersion: v1
 kind: Service
 metadata:
   name: slurm-rest-mcp
   namespace: slurm
 spec:
-  type: NodePort
+  type: ClusterIP
   selector: {app.kubernetes.io/name: slurm-rest-mcp}
   ports:
-    - {name: http, port: 8000, targetPort: http, nodePort: 30800}
+    - {name: http, port: 8000, targetPort: http}
+---
+# Only the ingress controller may reach the server. Adjust the namespace label to your controller's.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: slurm-rest-mcp
+  namespace: slurm
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: slurm-rest-mcp}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: ingress-nginx}
+      ports:
+        - {port: 8000, protocol: TCP}
+---
+# TLS Ingress (ingress-nginx shown; cert-manager or any TLS secret works).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: slurm-rest-mcp
+  namespace: slurm
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"      # streamed MCP responses
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [mcp.example.org]
+      secretName: slurm-rest-mcp-tls
+  rules:
+    - host: mcp.example.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: slurm-rest-mcp, port: {number: 8000}}

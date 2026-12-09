@@ -1,7 +1,7 @@
 [project]
 name = "slurm-rest-mcp"
 version = "0.2.0"
-description = "MCP server for Slurm via slurmrestd: read-only cluster, job and accounting insight for users and admins"
+description = "MCP server for Slurm via slurmrestd: cluster, job and accounting insight for users and admins, with confirmed job submission"
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
@@ -21,6 +21,12 @@ dependencies = [
     "httpx>=0.28.1",
     "pyjwt>=2.15.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/sevaepsteyn/slurm-rest-mcp"
+Documentation = "https://github.com/sevaepsteyn/slurm-rest-mcp/tree/main/docs"
+Issues = "https://github.com/sevaepsteyn/slurm-rest-mcp/issues"
+Changelog = "https://github.com/sevaepsteyn/slurm-rest-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 slurm-rest-mcp = "slurm_rest_mcp.__main__:main"

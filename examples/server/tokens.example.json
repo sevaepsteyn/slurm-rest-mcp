@@ -1,0 +1,8 @@
+[
+  {"name": "alice-laptop", "sha256": "<sha256 of alice's token>", "slurm_user": "alice",
+   "scopes": ["slurm:read", "slurm:write"]},
+  {"name": "bob-readonly", "sha256": "<sha256 of bob's token>", "slurm_user": "bob",
+   "scopes": ["slurm:read"]},
+  {"name": "ops-dashboard", "sha256": "<sha256 of the ops token>", "slurm_user": "opsadmin",
+   "scopes": ["slurm:read", "slurm:admin"]}
+]

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "slurm": {
+      "command": "/Users/alice/.config/slurm-rest-mcp/mcp-remote-bridge.sh"
+    }
+  }
+}

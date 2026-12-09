@@ -11,11 +11,13 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import shlex
 import subprocess
 import threading
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import jwt as pyjwt
 from fastmcp.server.auth import AccessToken, TokenVerifier
@@ -92,16 +94,33 @@ def build_auth(cfg: Config):
     )
 
 
+_USER_RE = re.compile(r"[a-z_][a-z0-9_.-]{0,31}")
+
+
+def checked_user(cfg: Config, user: Any) -> str:
+    """A Slurm user name safe to mint a token for: POSIX-style and not on the deny list."""
+    name = str(user or "")
+    if not _USER_RE.fullmatch(name):
+        raise PermissionError(f"{name[:40]!r} is not a valid Slurm user name")
+    if name in cfg.denied_users:
+        raise PermissionError(f"this server does not act as Slurm user {name!r}")
+    return name
+
+
 def caller_from_token(cfg: Config, token: AccessToken | None) -> Caller:
-    if cfg.auth == "none" or token is None:
+    if cfg.auth == "none":
         scopes = ({SCOPE_READ} | ({SCOPE_ADMIN} if cfg.local_admin else set())
                   | ({SCOPE_WRITE} if cfg.enable_write else set()))
-        return Caller(cfg.slurm_user, frozenset(scopes))
+        return Caller(checked_user(cfg, cfg.slurm_user), frozenset(scopes))
+    if token is None:  # e.g. stdio with MCP_AUTH set: never fall back to a default identity
+        raise PermissionError("no access token: this server requires authentication")
     claims = token.claims or {}
-    user = claims.get("slurm_user") or claims.get(cfg.oidc_user_claim)
-    if not user:
-        raise PermissionError(f"token has no {cfg.oidc_user_claim!r} claim to map to a Slurm user")
-    return Caller(str(user), frozenset(token.scopes or []), client=token.client_id or "?")
+    # tokens mode stores the mapping as "slurm_user"; in OIDC mode only the configured claim counts,
+    # so a user cannot pick their Slurm identity by adding a claim of their own.
+    claim = "slurm_user" if cfg.auth == "tokens" else cfg.oidc_user_claim
+    if not claims.get(claim):
+        raise PermissionError(f"token has no {claim!r} claim to map to a Slurm user")
+    return Caller(checked_user(cfg, claims[claim]), frozenset(token.scopes or []), client=token.client_id or "?")
 
 
 # ---------------------------------------------------------------- upstream
@@ -141,6 +160,8 @@ class SlurmCredentials:
     def headers(self, user: str, force_refresh: bool = False) -> dict[str, str]:
         if not self.can_impersonate and user != self.cfg.slurm_user:
             raise PermissionError(f"configured with a fixed token for {self.cfg.slurm_user!r}; cannot act as {user!r}")
+        if self.can_impersonate:
+            checked_user(self.cfg, user)  # last line of defence before minting a token for any user
         with self._lock:
             tok, exp = self._cache.get(user, ("", 0.0))
             if force_refresh or time.time() > exp - 30:

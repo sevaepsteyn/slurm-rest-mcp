@@ -51,6 +51,8 @@ def test_node_memory_excludes_specialized():
 def test_reasons():
     assert "not free yet" in reasons.explain("Resources")["meaning"]
     assert "QOS" in reasons.explain("QOSMaxJobsPerUserLimit")["meaning"]
+    assert "will not start" in reasons.explain("QOSMaxWallDurationPerJobLimit")["meaning"]
+    assert "starts when" in reasons.explain("AssocGrpCPULimit")["meaning"]
     assert reasons.explain("None") is None
 
 
@@ -153,7 +155,7 @@ async def test_token_auth_maps_user_and_scopes(key_file, slurmrestd, tmp_path):
     tokens.write_text(json.dumps([
         {"name": "bob-laptop", "sha256": hashlib.sha256(b"bob-secret").hexdigest(), "slurm_user": "bob",
          "scopes": ["slurm:read"]},
-        {"name": "ops", "sha256": hashlib.sha256(b"ops-secret").hexdigest(), "slurm_user": "root",
+        {"name": "ops", "sha256": hashlib.sha256(b"ops-secret").hexdigest(), "slurm_user": "opsadmin",
          "scopes": ["slurm:read", "slurm:admin"]},
     ]))
     srv = create_server(make(key_file, auth="tokens", tokens_file=str(tokens)))
