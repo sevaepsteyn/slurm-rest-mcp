@@ -185,3 +185,16 @@ def test_nersc_example_passes_site_policy():
         "ntasks_per_node": j.get("tasks_per_node"), "cpus_per_task": j.get("cpus_per_task"), "gpus_per_node": 4,
     })
     assert warnings == []
+
+
+async def test_dismissed_prompt_falls_back_to_token_flow(key_file, slurmrestd):
+    """Headless clients (e.g. `claude -p`) advertise elicitation but answer every prompt with "cancel"."""
+    async def dismiss(message, response_type, params, ctx):
+        return ElicitResult(action="cancel")
+
+    srv = create_server(make(key_file, enable_write=True))
+    async with Client(srv, elicitation_handler=dismiss) as c:
+        r = (await c.call_tool("slurm_job_submit", {"script": SCRIPT})).structured_content
+        assert r["status"] == "needs_confirmation" and r["confirm_token"]
+        done = (await c.call_tool("slurm_job_submit", {"script": SCRIPT, "confirm_token": r["confirm_token"]}))
+    assert done.structured_content["status"] == "submitted"

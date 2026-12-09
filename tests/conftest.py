@@ -58,5 +58,15 @@ def slurmrestd():
                                   "message": "Access/permission denied"},
                         "step_id": "28", "job_id": {"set": True, "infinite": False, "number": 28},
                         "federation": {"sibling": ""}}], "errors": [], "warnings": []}))
+        # Job and node updates; refusal bodies are the real 26.05 ones (the error is in errors[]).
+        refused = {"results": None, "warnings": [], "errors": [{
+            "description": "Job update requested failed", "error_number": 2010, "error": "Invalid user id",
+            "source": "slurm_update_job2()"}]}
+        r.post(f"{v}/job/29").mock(return_value=httpx.Response(200, json={"results": None, "errors": [], "warnings": []}))
+        r.post(f"{v}/job/28").mock(return_value=httpx.Response(500, json=refused))
+        r.post(f"{v}/node/cpu-0").mock(return_value=httpx.Response(200, json={"errors": [], "warnings": []}))
+        r.post(f"{v}/node/cpu-1").mock(return_value=httpx.Response(500, json={"warnings": [], "errors": [{
+            "description": "Failure to update node cpu-1", "error_number": 2180,
+            "error": "Invalid node state transition", "source": "_update_node"}]}))
         r.get(f"{db}/job/99999").mock(return_value=httpx.Response(200, json={"jobs": [], "errors": [], "warnings": []}))
         yield r

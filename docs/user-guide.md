@@ -113,6 +113,16 @@ The assistant looks the job up, shows you what it is (name, owner, state, runtim
 confirm, one job per confirmation. If the job isn't yours, the preview says so; Slurm will refuse
 unless you're a Slurm operator or admin.
 
+## Holding, releasing and changing a job
+
+> *Hold job 4821, I need to fix the input.* · *Release it and cut the time limit to 10 minutes.* · *Move my pending job to the shared QOS.*
+
+`slurm_job_update` shows each change as *from → to* and asks you to confirm, like submit and cancel.
+You can change a job's hold state, time limit, name, comment, QOS, partition, account, dependency and
+earliest start time ("start it now" clears a `--begin`). Most fields can change only while the job is
+pending. On a running job, Slurm normally lets you change only the name or comment, or lower the time
+limit. A held job keeps its place in the queue but won't start until released.
+
 ## For admins
 
 With the `slurm:admin` scope two more tools appear:
@@ -123,8 +133,17 @@ With the `slurm:admin` scope two more tools appear:
 
 > *List all QOS with their preemption settings.* · *Which accounts have a GrpTRES limit on GPUs?* · *Show the TRES table.*
 
-Admin tools still run as your Slurm user: give admins a named account with Slurm `AdminLevel`,
-not root.
+With both `slurm:admin` and `slurm:write`, `slurm_node_update` drains or resumes nodes:
+
+> *cpu-12 is logging memory errors; drain it, ticket INC-1042.* · *DIMM replaced, put cpu-12 back.*
+
+The preview lists each node's state, current reason and running jobs. Draining needs a reason (users see it
+in `sinfo -R`), and running jobs finish normally. Resuming a node that isn't drained or down is flagged
+before you confirm.
+
+Admin tools still run as your Slurm user: give admins a named account with a Slurm `AdminLevel`, not
+root. `AdminLevel=Operator` can manage other users' jobs; only `AdminLevel=Admin` can drain or resume
+nodes.
 
 ## Site profiles
 

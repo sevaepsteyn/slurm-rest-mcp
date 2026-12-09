@@ -3,6 +3,15 @@
 ## 0.2.0 (unreleased)
 
 ### Added
+- `slurm_job_update` (hold, release, time limit, QOS, partition, account, name, comment, dependency,
+  begin time) and `slurm_node_update` (drain/resume; needs `slurm:write` and `slurm:admin`), with
+  from → to previews and the same confirmation flow.
+- Submission and drafting warn when a job breaks its QOS's per-job wall-time or node limits, or uses a
+  QOS the user's associations don't include.
+- A dismissed confirmation prompt (`cancel`, which headless clients send) falls back to the in-chat
+  token flow; `decline` still means no. Confirmation answers are logged.
+- Slurm error 2010 ("Invalid user id") is explained as the permission refusal it is.
+- Example conversations recorded against the lab cluster, in the README.
 - `slurm_job_submit` and `slurm_job_cancel` (opt-in with `MCP_ENABLE_WRITE=1` and the `slurm:write`
   scope), each gated by human confirmation: MCP elicitation where the client supports it
   (2025-11-25 server requests with `MCP_STATEFUL=1`, or 2026-07-28 multi-round-trip results),

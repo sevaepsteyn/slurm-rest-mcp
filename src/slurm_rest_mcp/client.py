@@ -28,6 +28,22 @@ def _safe_rel(path: str) -> bool:
     return not any(seg in (".", "..") for seg in path.split("/")) and not set(path) & set("%?#\\")
 
 
+# Slurm error numbers whose text misleads (2010 is how slurmctld says "permission denied").
+_ERROR_HINTS = {
+    2010: "permission denied: Slurm lets you change only your own jobs unless you are a Slurm "
+          "operator/admin, and only Slurm Administrators (AdminLevel=Admin) may change nodes",
+    2180: "invalid state transition (e.g. resuming a node that is not drained or down)",
+}
+
+
+def _describe(e: dict) -> str:
+    text = e.get("error") or e.get("description") or str(e)
+    if e.get("description") and e.get("error") and e["description"] != e["error"]:
+        text = f"{e['description']}: {e['error']}"
+    hint = _ERROR_HINTS.get(e.get("error_number"))
+    return f"{text} ({hint})" if hint else text
+
+
 class SlurmError(Exception):
     """A slurmrestd error, phrased so a model (or person) can act on it."""
 
@@ -121,13 +137,29 @@ class SlurmClient:
             raise SlurmError(msg, errors=failed)
         return data
 
+    async def update_job(self, user: str, job_id: str, fields: dict) -> dict:
+        """POST /slurm/{v}/job/{id}: hold/release and job modifications (like scontrol update job)."""
+        self._require_write()
+        if not re.fullmatch(r"\d+(_\d+)?", job_id):
+            raise SlurmError(f"Invalid job id {job_id!r}.")
+        v = await self.version(user)
+        return await self._checked(f"/slurm/{v}/job/{job_id}", user, {}, method="POST", body=fields)
+
+    async def update_node(self, user: str, name: str, fields: dict) -> dict:
+        """POST /slurm/{v}/node/{name}: drain/resume (like scontrol update nodename=...)."""
+        self._require_write()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", name):
+            raise SlurmError(f"Invalid node name {name!r}.")
+        v = await self.version(user)
+        return await self._checked(f"/slurm/{v}/node/{name}", user, {}, method="POST", body=fields)
+
     # ------------------------------------------------------------ plumbing
 
     async def _checked(self, path: str, user: str, params: dict, method: str = "GET", body: dict | None = None) -> dict:
         data = await self._raw_get(path, user, params, method=method, body=body)
         errors = data.get("errors") or []
         if errors:
-            msgs = "; ".join(e.get("description") or e.get("error") or str(e) for e in errors)
+            msgs = "; ".join(_describe(e) for e in errors)
             if any(e.get("error_number") == 2017 for e in errors):  # ESLURM_INVALID_JOB_ID
                 raise NotFound(msgs, errors=errors)
             raise SlurmError(f"slurmrestd reported: {msgs}", errors=errors)

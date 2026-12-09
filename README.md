@@ -21,6 +21,230 @@ cluster. `v0.0.44` is detected but untested.
 [User guide](docs/user-guide.md) (what to ask, submitting and cancelling) ·
 [Examples](examples/) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
+## Example conversations
+
+These were recorded with Claude Code against the
+lab cluster this project is developed on: Slurm 26.05 on [Slinky](https://github.com/SlinkyProject),
+two nodes, and Perlmutter-style QOSes. Ordinary users are `alice` and `bob`; `seva` is the admin. Every
+tool call and result is real. Long replies are trimmed (…), and a few lists and tables are condensed;
+italics summarize.
+
+<details open>
+<summary><b>User: submit a job, then check how it went</b></summary>
+
+> **alice:** Can you submit this for me?
+> ```bash
+> #!/bin/bash
+> #SBATCH --job-name=hello
+> #SBATCH --qos=debug
+> #SBATCH --time=00:02:00
+> #SBATCH --ntasks=2
+> #SBATCH --mem=500M
+> #SBATCH --output=hello-%j.out
+> srun hostname
+> sleep 20
+> echo done
+> ```
+
+`slurm_job_submit(script=…)` → `needs_confirmation`: a preview with the parsed `#SBATCH` options and the full script
+
+> **Claude:** The job is ready but hasn't been submitted yet. The cluster asks for your OK before it goes in.
+> It would run like this:
+>
+> | | |
+> |---|---|
+> | Slurm user | `alice` |
+> | Job name | `hello` |
+> | QOS | `debug` |
+> | Nodes / tasks | 1 / 2 |
+> | Time limit | 00:02:00 |
+> | Memory | 500M per node |
+> | Output | `/home/alice/hello-<jobid>.out` |
+>
+> The script is exactly what you pasted. Should I submit it?
+
+> **alice:** Yes, go ahead.
+
+`slurm_job_submit(script=…, confirm_token=…)` → `{"status": "submitted", "job_id": "54"}`
+
+> **Claude:** I submitted it as job **54**. Its output will go to `/home/alice/hello-54.out`.
+
+*(a minute later)*
+
+> **alice:** Did it finish? Was it efficient?
+
+`slurm_job_get(job_id="54")` → state, exit code, steps, and `seff`-style efficiency from accounting
+
+> **Claude:** Yes, job 54 finished without errors (exit code 0:0). It ran on node `cpu-0` for 20 seconds,
+> almost all of it the `sleep 20`. The `srun hostname` step took under a second.
+>
+> - **CPU:** 0% used. The script does almost no computing, and Slurm itself notes that numbers for jobs
+>   under a minute aren't meaningful.
+> - **Memory:** about 6.9M used out of 500M, roughly 1.4%.
+>
+> If this becomes a template for real work, set `--mem` from what the real job actually uses, plus some
+> headroom. Also, the job asked for 2 tasks but was given 4 CPUs, probably because the cluster hands out
+> whole cores or hyperthread pairs. …
+</details>
+
+<details>
+<summary><b>User: why is my job pending? Hold it, change it, cancel it</b></summary>
+
+Both nodes are busy with seva's 2-node `climate-sim` job.
+
+> **alice:** Submit this please: *(a 1-node, 20-minute `postproc` script in QOS `regular`)*
+>
+> **Claude:** *(preview)* … Should I submit it?
+>
+> **alice:** yes
+
+`slurm_job_submit` → job 56
+
+> **alice:** Why isn't it running yet? When will it start?
+
+`slurm_job_get(job_id="56")` → `PENDING`, reason `Resources`, with an explanation
+
+> **Claude:** Job 56 is waiting because no node is free yet. Slurm lists the reason as **Resources**, which
+> means your job is next in line and will start as soon as a node in the `regular` partition frees up. …
+
+> **alice:** Hold it for now, I need to fix the input file first.
+
+`slurm_job_update(job_id="56", hold=true)` → `needs_confirmation`, changes `hold: false → true`
+
+> **Claude:** The hold isn't applied yet because the cluster asks you to confirm each change. … While it's
+> held, the job keeps its place in the queue but won't start, even if a node frees up. Should I apply the
+> hold?
+>
+> **alice:** yes, hold it
+
+`slurm_job_update(…, confirm_token=…)` → state `PENDING`, reason `JobHeldUser`
+
+> **Claude:** Job 56 is now on hold (Slurm shows `JobHeldUser`). … The script you submitted only runs
+> `print(42)` and doesn't read an input file. If the fix means changing the script itself, holding won't
+> help, because the job will run the script exactly as it was submitted. In that case I'd cancel job 56 and
+> submit the new script instead.
+>
+> **alice:** OK, input fixed. Release it, and cut the time limit to 5 minutes since it's quick.
+
+`slurm_job_update(job_id="56", hold=false, time_limit="00:05:00")` → preview
+
+> **Claude:**
+>
+> | Change | From | To |
+> |---|---|---|
+> | Hold | on | **off** (released) |
+> | Time limit | 00:20:00 | **00:05:00** |
+>
+> … If the job runs past 5 minutes, Slurm will kill it. Should I apply both changes?
+>
+> **alice:** yes
+>
+> **Claude:** I released job 56 and cut its time limit to 5 minutes. It's back in the queue. …
+>
+> **alice:** Actually, never mind, cancel it.
+>
+> **Claude:** *(preview)* … Cancelling can't be undone. Should I cancel job 56?
+>
+> **alice:** yes, cancel
+
+`slurm_job_cancel(job_id="56", confirm_token=…)`, then `slurm_job_get` → `CANCELLED`
+
+> **Claude:** Job 56 is cancelled. It never started, so it used no CPU time and wrote no output.
+</details>
+
+<details>
+<summary><b>User: which QOS should I use? (and what if I break its limits)</b></summary>
+
+> **alice:** I want to run a quick 10-minute test. Which QOS should I use, and what limits apply to me?
+
+`slurm_cluster_status()`, `slurm_limits_get(user_name="me")`
+
+> **Claude:** Use **`debug`**. It's already your default QOS on account `m1001`, so you don't need to pass
+> `--qos` at all.
+>
+> | Limit | Value |
+> |---|---|
+> | Max wall time per job | 30 min (10 min fits easily) |
+> | Max nodes per job | 8 |
+> | Running at once | 2 jobs |
+> | Running plus queued | 5 jobs |
+>
+> The QOS uses `DENY_LIMIT`. A job that asks for more than these limits is rejected when you submit it.
+>
+> **Alternatives:** `debug_preempt` (the same 30-minute limit at half cost, but preemptible), `shared` (if
+> the test needs ≤2 CPUs and ≤2 GB), `interactive` (for an `salloc` session, up to 4 hours). …
+
+> **alice:** What if I need 45 minutes for the test? Submit it in debug anyway: one task running `sleep 60`,
+> 45 minutes.
+
+`slurm_job_submit` → preview with
+`"warnings": ["QOS debug allows at most 00:30:00 per job; Slurm will reject it at submit (DENY_LIMIT)."]`
+
+> **Claude:** I haven't submitted anything yet. Before I do, you should know this job will fail: Slurm will
+> reject it the moment it's submitted. …
+>
+> 1. **`shared` with 45 minutes**: this fits one task best and doesn't take a whole node.
+> 2. **`regular` with 45 minutes**: whole nodes, up to 48 hours.
+> 3. **`debug` with 30 minutes**: `sleep 60` only needs about a minute.
+>
+> Do you want me to switch to one of these, or do you still want this version submitted, knowing it will
+> be rejected?
+>
+> **alice:** yes
+>
+> **Claude:** Your "yes" could answer either question I asked, so I haven't submitted anything. Which one do
+> you want? A) as it is (will be rejected), B) `shared` with 45 minutes (my recommendation), C) `regular`,
+> D) `debug` with 30 minutes.
+
+An earlier run, recorded before the QOS check existed, submitted the 45-minute job anyway. Slurm
+refused it with `Job violates accounting/QOS policy`. That run is why the preview now warns.
+</details>
+
+<details>
+<summary><b>Admin: how is preemption set up? Why was a job rejected?</b></summary>
+
+> **seva:** Walk me through our QOS setup: which QOSes can preempt which, and how long are preemptible
+> jobs protected?
+
+`slurm_api_search(query="qos")`, `slurm_config_get(filter="preempt")`,
+`slurm_api_get(path="/slurmdb/v0.0.45/qos/")` (admin-only raw read)
+
+> **Claude:** Here's how preemption is set up, based on the live slurm.conf and the QOS list from slurmdbd.
+>
+> - **`PreemptType=preempt/qos`**: whether one job can preempt another depends only on each job's QOS.
+> - **`PreemptMode=REQUEUE`**: a preempted job is killed and put back in the queue, not suspended.
+> - **`GraceTime=0` on every QOS**: a job chosen for preemption gets no warning period to checkpoint.
+>
+> | QOS | Can preempt | Protected for | Priority | Usage factor |
+> |---|---|---|---|---|
+> | realtime | preempt, debug_preempt, overrun, shared_overrun | n/a | 1000 | 1× |
+> | premium | same four | n/a | 500 | 2× |
+> | regular, debug, shared, interactive | same four | n/a | 100–500 | 1× |
+> | preempt | overrun, shared_overrun | **2 min** | 100 | 0.5× |
+> | debug_preempt | overrun, shared_overrun | **5 s** ⚠️ | 100 | 0.5× |
+> | overrun, shared_overrun | — | **2 min** | 1 | 0 (free) |
+>
+> **debug_preempt: 5 seconds.** This looks like a mistake. … If 5 minutes was intended, the fix is
+> `sacctmgr modify qos debug_preempt set PreemptExemptTime=00:05:00`. I only have read access here, so
+> you'd need to run that yourself.
+
+In this case it isn't a mistake. The lab shortens preemption on purpose so you can watch it happen.
+
+> **seva:** alice says her 45-minute debug job was rejected at submit. Is that expected? What should she
+> use instead?
+>
+> **Claude:** Yes, that's expected. The `debug` QOS allows at most **30 minutes** per job, and it has the
+> `DENY_LIMIT` flag, so a job that asks for more is rejected when submitted. `debug_preempt` has the same
+> cap, so switching to it won't help.
+>
+> | If her job is… | Use | Limits |
+> |---|---|---|
+> | A batch run (`sbatch`) | **`regular`** | 48 h, whole nodes, normal cost |
+> | Interactive debugging (`salloc`) | **`interactive`** | 4 h, up to 4 nodes, 2 jobs at a time |
+> | Small (≤2 CPUs, ≤2 GB) | **`shared`** / **`shared_interactive`** | 48 h / 4 h |
+> | Fine to restart and should cost less | **`preempt`** | half price, may be requeued after 2 minutes |
+</details>
+
 ## Tools
 
 | Tool | Like | Purpose |
@@ -39,9 +263,13 @@ cluster. `v0.0.44` is detected but untested.
 | `slurm_api_search` / `slurm_api_get` | – | **Admin scope only:** search the OpenAPI spec and make raw GET requests for anything else |
 | `slurm_job_submit` | `sbatch` | **Opt-in write:** submit a batch script as the caller, after confirmation |
 | `slurm_job_cancel` | `scancel` | **Opt-in write:** cancel a job as the caller, after confirmation (annotated destructive) |
+| `slurm_job_update` | `scontrol hold/release/update job` | **Opt-in write:** hold, release, or change time limit, QOS, partition, account, name, dependency or begin time; preview shows each change from → to |
+| `slurm_node_update` | `scontrol update nodename=… state=DRAIN/RESUME` | **Opt-in write, admin scope:** drain (with a reason) or resume nodes; preview shows running jobs |
 
 Read tools are annotated `readOnlyHint`. With inbound auth, `tools/list` is filtered per caller: admin
-tools need the `slurm:admin` scope, write tools need `slurm:write`.
+tools need the `slurm:admin` scope, write tools need `slurm:write`, and `slurm_node_update` needs both.
+Slurm checks permissions again: users change only their own jobs, and slurmctld accepts node updates only
+from Slurm Administrators (`AdminLevel=Admin`), not from Operators.
 
 ### Submitting and cancelling: how confirmation works
 
@@ -55,6 +283,8 @@ SHA-256), not just a summary, so what is approved is what runs:
      bound to the exact request through sealed `request_state`.
    - On 2025-11-25 connections (for example via `mcp-remote`) it is a server-to-client request. That
      needs `MCP_STATEFUL=1`, because a stateless server cannot route the answer back.
+   - "Decline" means no. A dismissed prompt ("cancel", which is also what headless clients such as
+     `claude -p` send) falls back to the token flow below, so the user can still decide in the conversation.
 2. **Confirmation token** (fallback). The first call returns a preview and a 5-minute, single-use HMAC
    token bound to (Slurm user, action, exact payload); only a second call carrying the token acts, once.
    A changed script, job or user invalidates it. This is a deliberate two-step that relies on the model showing the
@@ -171,7 +401,7 @@ Cloudflare's [Code Mode](https://blog.cloudflare.com/code-mode-mcp/), Google's
 [MCP server optimization standards](https://developers.google.com/connected-apps/mcp/server-optimization),
 and the MCP specification.
 
-- **Tools follow tasks, not endpoints.** slurmrestd has about 60 GET endpoints. Twelve curated tools cover
+- **Tools follow tasks, not endpoints.** slurmrestd has about 60 GET endpoints. Twelve curated read tools cover
   common questions, and a scoped generic GET plus spec search (a small "code mode") covers the rest for admins.
 - **Small, predictable output.** Results are curated fields, `response_format=concise|detailed`, paged
   lists with `next_offset` and a hint on how to narrow, and the units Slurm users already know.
@@ -192,6 +422,9 @@ and the MCP specification.
   partition defaults. Options must go in the `job` object, so the server parses directives itself.
 - `DELETE /slurm/v0.0.45/job/{id}` reports a refusal (e.g. another user's job) as HTTP 200 with an
   empty `errors` list; the real result is in `status[].error`. The server checks it.
+- Job and node updates that Slurm refuses for lack of permission fail with error 2010, "Invalid user
+  id". The server explains it as the permission refusal it is. Node updates need `AdminLevel=Admin`;
+  slurmctld logs "Security violation, UPDATE_NODE RPC" for an Operator.
 
 ## License
 
@@ -207,7 +440,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
 
-1. More write tools: hold/release and job updates for users; drain/resume for admins.
+1. Admin writes for accounting (QOS and association limits via slurmdbd), with the same confirmation flow.
 2. A NERSC Superfacility API backend (asynchronous tasks, 10-minute OAuth tokens) behind the same tools.
 3. Public deployment recipe: OIDC, Cloudflare Tunnel or Tailscale Funnel, and the Claude connector flow.
 4. Evaluations from realistic user/admin tasks, measuring tokens, call counts and errors.

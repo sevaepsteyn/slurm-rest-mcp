@@ -99,8 +99,8 @@ _SCHEMA = {"type": "object", "required": ["value"],
 async def ask_human(ctx, message: str, payload_digest: str):
     """Ask the human to confirm.
 
-    Returns True/False for an answer, None when elicitation is unavailable (use the token
-    flow), or an InputRequiredResult the tool must return as-is (2026-07-28 protocol: the
+    Returns True/False for an answer, None when elicitation is unavailable or the prompt was dismissed
+    without an answer (use the token flow), or an InputRequiredResult the tool must return as-is (2026-07-28 protocol: the
     client asks the human and retries the call with the answer; see SEP-2322).
     """
     if ctx is None or not client_supports_elicitation(ctx):
@@ -118,10 +118,23 @@ async def ask_human(ctx, message: str, payload_digest: str):
             )
         action = getattr(answer, "action", None) or (answer.get("action") if isinstance(answer, dict) else None)
         content = getattr(answer, "content", None) if not isinstance(answer, dict) else answer.get("content")
-        return action == "accept" and bool((content or {}).get("value"))
+        log.info("confirmation answer action=%s content=%s", action, json.dumps(content, default=str))
+        return _verdict(action, (content or {}).get("value"))
     try:
         res = await ctx.elicit(message, response_type=bool, response_title="Proceed?")
     except Exception as e:  # stateless transport without a back-channel, client error...
         log.info("elicitation unavailable (%s: %s); falling back to confirm_token", type(e).__name__, e)
         return None
-    return getattr(res, "action", None) == "accept" and bool(getattr(res, "data", False))
+    log.info("confirmation answer action=%s data=%s", getattr(res, "action", None), getattr(res, "data", None))
+    return _verdict(getattr(res, "action", None), getattr(res, "data", None))
+
+
+def _verdict(action: str | None, value) -> bool | None:
+    """accept+true -> True; an explicit no (decline, or accept+false) -> False; cancel (dismissed, or a
+    client with no one to ask, e.g. headless) -> None, so the caller falls back to the preview/token flow
+    and the user can still decide in the conversation."""
+    if action == "accept":
+        return bool(value)
+    if action == "decline":
+        return False
+    return None

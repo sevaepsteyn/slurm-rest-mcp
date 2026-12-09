@@ -114,7 +114,9 @@ Scopes:
 
 Scopes control which *tools* a caller gets; the Slurm user controls what those tools may *do*.
 `slurm:admin` with an ordinary user is still limited by Slurm. The server never acts as `root` or
-`slurm` (`MCP_DENIED_USERS`); give admins a named account with Slurm `AdminLevel=Operator` or `Admin`.
+`slurm` (`MCP_DENIED_USERS`); give admins a named account with a Slurm `AdminLevel`
+(`AdminLevel=Operator` lets them manage other users' jobs; draining and resuming nodes needs
+`AdminLevel=Admin`).
 
 To revoke a token, delete its entry and restart the server.
 
