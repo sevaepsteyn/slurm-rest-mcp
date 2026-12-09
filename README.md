@@ -25,7 +25,7 @@ cluster. `v0.0.44` is detected but untested.
 
 These were recorded with Claude Code against the
 lab cluster this project is developed on: Slurm 26.05 on [Slinky](https://github.com/SlinkyProject),
-two nodes, and Perlmutter-style QOSes. Ordinary users are `alice` and `bob`; `seva` is the admin. Every
+two nodes, and Perlmutter-style QOSes. Ordinary users are `alice` and `bob`; `seva` is a Slurm Administrator. Every
 tool call and result is real. Long replies are trimmed (…), and a few lists and tables are condensed;
 italics summarize.
 
@@ -243,6 +243,68 @@ In this case it isn't a mistake. The lab shortens preemption on purpose so you c
 > | Interactive debugging (`salloc`) | **`interactive`** | 4 h, up to 4 nodes, 2 jobs at a time |
 > | Small (≤2 CPUs, ≤2 GB) | **`shared`** / **`shared_interactive`** | 48 h / 4 h |
 > | Fine to restart and should cost less | **`preempt`** | half price, may be requeued after 2 minutes |
+</details>
+
+<details>
+<summary><b>Admin: drain a node for maintenance, check health, bring it back</b></summary>
+
+seva is a Slurm Administrator (`AdminLevel=Admin`, which node changes require), and seva's 2-node
+`climate-sim` job (57) is running.
+
+> **seva:** cpu-1 is logging correctable memory errors. Take it out of service for a DIMM swap, ticket
+> INC-1042.
+
+`slurm_node_update(nodes="cpu-1", action="drain", reason="Correctable memory errors, DIMM swap, INC-1042")`
+→ `needs_confirmation`, preview lists cpu-1's state and running jobs `[57]`
+
+> **Claude:** I haven't drained cpu-1 yet. Slurm needs your confirmation first, and this is the preview:
+>
+> - **Action:** drain cpu-1 as Slurm user `seva`
+> - **Reason:** "Correctable memory errors, DIMM swap, INC-1042" (this shows in `sinfo -R`)
+> - **Current state:** ALLOCATED, with job **57** running on it
+>
+> Draining stops new jobs from starting on cpu-1. Job 57 keeps running, and the node only becomes DRAINED
+> when that job finishes. Don't start the DIMM swap until it shows DRAINED. Should I go ahead?
+>
+> **seva:** yes, drain it
+
+`slurm_node_update(…, confirm_token=…)` → `drain_requested`; `slurm_node_get("cpu-1")` → `ALLOCATED+DRAIN`
+
+> **Claude:** cpu-1 is now draining. Its state is **ALLOCATED+DRAIN**, so no new jobs will start on it.
+> It isn't ready for the DIMM swap yet. Job **57** is still running on it, and it has a 30-minute time
+> limit, so cpu-1 should show **DRAINED** within about 30 minutes. If you can't wait, you could cancel or
+> requeue job 57.
+>
+> **seva:** Give me a quick health check of the cluster. Is anything blocking jobs?
+
+`slurm_cluster_status()`, `slurm_jobs_search(state="PENDING")`
+
+> **Claude:** The cluster is healthy and nothing is blocking jobs. There are 0 pending jobs. … There's one
+> thing to watch. This is a 2-node cluster, so once job 57 finishes and cpu-1 becomes DRAINED, only cpu-0
+> can run jobs until the DIMM swap is done. A job asking for 2 nodes will sit pending until cpu-1 is back
+> in service.
+>
+> **seva:** DIMM replaced. Put cpu-1 back into service.
+
+`slurm_node_update(nodes="cpu-1", action="resume")` → preview: still `ALLOCATED+DRAIN`, running jobs `[57]`
+
+> **Claude:** I haven't resumed cpu-1, because Slurm's view doesn't match a finished DIMM swap. The preview
+> shows cpu-1 as **ALLOCATED+DRAIN**, with job **57** still running on it. The node never reached DRAINED,
+> so as far as Slurm can tell it hasn't been taken down for hardware work. … If you're confident the
+> hardware is fixed, I can still resume it. Resuming only clears the DRAIN flag, so job 57 isn't affected.
+> Do you want me to go ahead, or check job 57 and the node first?
+>
+> **seva:** yes
+
+`slurm_node_update(…, confirm_token=…)` → `resume_requested`; `slurm_node_get("cpu-1")` → `ALLOCATED`
+
+> **Claude:** cpu-1 is back in service. Its state is **ALLOCATED**, the DRAIN flag and the INC-1042 reason
+> are cleared, and job 57 is still running.
+>
+> You might want to check this with whoever did the swap before closing INC-1042. The node's boot time is
+> still **2026-11-21** and slurmd last started before the drain. Job 57 also ran the whole time. So nothing
+> shows cpu-1's host was shut down for the DIMM swap. If the correctable memory errors come back, the swap
+> most likely happened on a different machine.
 </details>
 
 ## Tools
